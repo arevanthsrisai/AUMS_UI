@@ -15,11 +15,20 @@ A modern, production-ready React + TypeScript application that fetches and displ
 
 ## MyAmrita without an extension
 
-**Live:** Follow **Open official MyAmrita** from the sign-in or Settings screen.
+**Live:** Use **Open Attendance Report** from the sign-in or Settings screen
+after signing in on the official MyAmrita site (linked under the save instructions).
 Sign in, complete any Microsoft Authenticator prompt, and view your records on
 the university site. That site keeps and expires its own browser session. AUMS
 UI does not request Microsoft credentials, receive university session cookies,
 or claim to be signed into MyAmrita.
+
+**Copy and paste:** Choose a term in the official Attendance Report, copy the
+table including its column headings, and paste it in **Paste attendance table**
+in AUMS UI. Review the detected section count, then select **Use copied
+attendance**. The dashboard does not infer an academic term or capture time from
+a table that does not include them. Paste again when you want an update. If your
+browser flattens the table so its columns cannot be identified, use the saved
+HTML option.
 
 **Saved attendance:** In a desktop browser, open Attendance Report on the
 Student Portal, choose a term, and save the report as HTML only. In AUMS UI,

@@ -1,12 +1,13 @@
 import type { MyAmritaReport } from './myAmrita';
-import { readAttendanceDocument } from './myAmritaAttendanceDocument.mjs';
+import { attendanceHeader, readAttendanceDocument, readAttendanceTable } from './myAmritaAttendanceDocument.mjs';
 
 const FORMAT = 'aums-ui:myamrita-attendance:1';
 const MAX_BYTES = 256 * 1024;
 const MAX_HTML_BYTES = 2 * 1024 * 1024;
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const label = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= 250;
-const termId = (value: unknown): value is string => typeof value === 'string' && /^\d{1,16}$/.test(value);
+const PASTED_TERM = 'clipboard';
+const termId = (value: unknown): value is string => typeof value === 'string' && (value === PASTED_TERM || /^\d{1,16}$/.test(value));
 const count = (value: unknown): value is number | null => value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
 const invalid = () => new Error('This is not a valid AUMS UI attendance snapshot. Export a new copy from the MyAmrita attendance page.');
 
@@ -31,6 +32,43 @@ export function parseAttendanceSnapshot(text: string): MyAmritaReport {
     return { courseId, className, courseCode, name, faculty, totalClasses, attendedClasses, dutyLeave, absent, attendance, medicalLeave };
   });
   return { selectedTermId, terms: [{ id: selectedTermId, name: terms[0].name }], updatedAt, subjects: cleaned };
+}
+
+export function parsePastedAttendance(html: string, plain: string): MyAmritaReport {
+  const invalidPaste = () => new Error('No complete attendance table found. Copy the column headings and all rows from the MyAmrita Attendance Report, then paste again. If copy loses the columns, open a saved HTML report instead.');
+  const fragment = document.createElement('template');
+  if (html.length > MAX_HTML_BYTES || plain.length > MAX_BYTES) throw invalidPaste();
+  fragment.innerHTML = html;
+  const full = readAttendanceDocument(fragment.content);
+  if ('success' in full) {
+    return parseAttendanceSnapshot(JSON.stringify({ format: FORMAT, report: { ...full, terms: full.terms.filter(term => term.id === full.selectedTermId) } }));
+  }
+  const matching = [...fragment.content.querySelectorAll('table')].filter(table =>
+    [...(table.rows[0]?.cells ?? [])].map(cell => cell.textContent?.trim().replace(/\s+/g, ' ').toLowerCase()).join('|') === attendanceHeader);
+  if (matching.length > 1) throw invalidPaste();
+  let subjects = matching.length === 1 ? readAttendanceTable(matching[0], { flattened: true }) : null;
+  if (!subjects?.length) {
+    const text = plain.replace(/\r\n?/g, '\n');
+    const lines = text.split('\n');
+    const header = lines.findIndex(line => line.split('\t').map(cell => cell.trim().toLowerCase()).join('|') === attendanceHeader);
+    if (header < 0) throw invalidPaste();
+    const rows = lines.slice(header + 1).join('\n').trim().split(/\n(?=\d+\t)/);
+    if (rows.length > 250) throw invalidPaste();
+    const table = document.createElement('table');
+
+    const head = table.insertRow();
+    for (const cell of attendanceHeader.split('|')) head.insertCell().textContent = cell;
+    for (const row of rows) {
+      const cells = row.split('\t');
+      if (cells.length !== 10 || cells.slice(4).some((cell, i) => !(i === 4 ? /^\d+(?:\.\d+)?\s*%?$/ : /^\d+$/).test(cell.trim()))) throw invalidPaste();
+      const tr = table.insertRow();
+      for (const cell of cells) tr.insertCell().textContent = cell;
+    }
+    subjects = readAttendanceTable(table, { flattened: true });
+  }
+  if (!subjects?.length) throw invalidPaste();
+  const report = { selectedTermId: PASTED_TERM, terms: [{ id: PASTED_TERM, name: 'Term not included in clipboard' }], updatedAt: null, subjects };
+  return parseAttendanceSnapshot(JSON.stringify({ format: FORMAT, report }));
 }
 
 export async function openAttendanceSnapshot(file: File) {

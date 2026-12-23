@@ -9,9 +9,18 @@ export function readAttendanceDocument(doc, id = null) {
   if (selected.length !== 1 || new Set(terms.map(o => o.value)).size !== terms.length) return { code: 'FORMAT' };
   const selectedTermId = selected[0].value;
   if (id && selectedTermId !== id) return { code: 'TERM_MISMATCH' };
-  const rows = [...table[0].rows];
+  const subjects = readAttendanceTable(table[0]);
+  if (!subjects) return { code: 'FORMAT' };
+  return { success: true, terms: terms.map(o => ({ id: o.value, name: clean(o.textContent) })), selectedTermId, subjects, updatedAt: null };
+}
+
+export const attendanceHeader = 'sl no|class name|course|faculty|total|present|duty leave|absent|percentage|medical';
+
+export function readAttendanceTable(table, { flattened = false } = {}) {
+  const clean = (value) => value.replace(/\s+/g, ' ').trim();
+  const rows = [...table.rows];
   const columns = [...(rows.shift()?.cells ?? [])].map(cell => clean(cell.textContent).toLowerCase());
-  if (columns.join('|') !== 'sl no|class name|course|faculty|total|present|duty leave|absent|percentage|medical') return { code: 'FORMAT' };
+  if (columns.join('|') !== attendanceHeader || rows.length > 250) return null;
   const lines = (cell) => {
     const copy = cell.cloneNode(true);
     for (const br of copy.querySelectorAll('br')) br.replaceWith('\n');
@@ -23,10 +32,12 @@ export function readAttendanceDocument(doc, id = null) {
     const cells = [...row.cells];
     const values = cells.map(cell => clean(cell.textContent));
     if (rows.length === 1 && cells.length === 1 && cells[0].colSpan === 10 && /^no (?:attendance |class )?(?:records?|data)(?: found| available)?[.!]?$/i.test(values[0])) continue;
-    if (cells.length !== 10) return { code: 'FORMAT' };
+    if (cells.length !== 10 || !/^\d+$/.test(values[0]) || cells.some(cell => cell.colSpan !== 1 || cell.rowSpan !== 1)) return null;
     const className = values[1];
-    const [courseCode, ...name] = lines(cells[2]);
-    if (!className || !courseCode || !name.length || seen.has(className)) return { code: 'FORMAT' };
+    const course = lines(cells[2]);
+    const joined = flattened && course.length === 1 ? course[0].match(/^(\d{2}[A-Z]{2,4}\d{3})\s+(.+)$/) : null;
+    const [courseCode, ...name] = joined ? joined.slice(1) : course;
+    if (!className || !courseCode || !name.length || seen.has(className)) return null;
     seen.add(className);
     const value = Number(values[8].replace(/%$/, ''));
     subjects.push({ courseId: className, className, courseCode, name: name.join(' '), faculty: lines(cells[3]),
@@ -34,5 +45,5 @@ export function readAttendanceDocument(doc, id = null) {
       attendance: /^\d+(?:\.\d+)?\s*%?$/.test(values[8]) && value <= 100 ? value : null,
       medicalLeave: count(values[9]) });
   }
-  return { success: true, terms: terms.map(o => ({ id: o.value, name: clean(o.textContent) })), selectedTermId, subjects, updatedAt: null };
+  return subjects;
 }
