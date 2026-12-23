@@ -13,68 +13,31 @@ A modern, production-ready React + TypeScript application that fetches and displ
 - **Spotlight Search** — ⌘K fuzzy search across subjects, GPA, calendar, settings
 - **Settings** — Theme toggle (light/dark/system), profile management
 
-## MyAmrita browser connector
+## MyAmrita without an extension
 
-In the released dashboard, install the connector from the browser store when
-prompted, reload AUMS UI, and select **Connect MyAmrita**. The browser extension
-asks for consent on first use and tries the existing Student Portal session
-first. If needed, finish the official Microsoft sign-in in the tab it opens.
-AUMS UI fills in attendance automatically when the supported portal navigation
-completes. You do not need to copy an ID or keep an attendance tab open. If the
-university landing page changes and the connector cannot find its Student
-Portal link, use that official link in the sign-in tab to finish the connection.
+**Live:** Follow **Open official MyAmrita** from the sign-in or Settings screen.
+Sign in, complete any Microsoft Authenticator prompt, and view your records on
+the university site. That site keeps and expires its own browser session. AUMS
+UI does not request Microsoft credentials, receive university session cookies,
+or claim to be signed into MyAmrita.
 
-Attendance is read on demand in a temporary browser tab and stays in the
-browser. The connector does not read passwords, MFA codes or cookies. It does
-not keep sessions alive beyond the university's rules. **Settings → Disconnect
-MyAmrita** revokes dashboard access without signing out of the university.
-**Settings → Load profile** reads academic and contact details with a separate
-consent prompt. Profile data stays in the browser; the connector does not read
-government identifiers or relatives' information. If both profiles are loaded,
-the dashboard checks whether the roll numbers match and keeps the records
-separate. **Load absence dates** retrieves published absent periods for the
-selected term. The **Calendar** can show the same recorded absences by day.
-With both portals connected, use the calendar's **Attendance source** selector
-to switch between AUMS and MyAmrita. Blank days in the MyAmrita calendar do not
-imply presence or no classes; no leave credits or class duration are inferred.
-AUMS features remain available when AUMS is connected.
+**Saved attendance:** In a desktop browser, open Attendance Report on the
+Student Portal, choose a term, and save the report as HTML only. In AUMS UI,
+choose **Open saved report** and select the file. You can privately transfer it
+or export a smaller attendance-only JSON snapshot for another device. Older
+AUMS UI JSON snapshots still work. These reports are read-only, clearly labeled
+not live, never uploaded, and cleared from view when closed. HTML files can
+contain other private information, so keep them on trusted devices and prefer
+the attendance-only JSON for transfer. A saved HTML report has no verified
+capture timestamp; the app does not substitute the import time.
 
-On phones or tablets without a compatible connector, use the official MyAmrita
-portal for live access. To view a read-only copy in AUMS UI, select **Save
-attendance snapshot** on the desktop, privately transfer the file to your own
-device, and select **Open attendance snapshot** on the sign-in page or in
-Settings. It is a timestamped snapshot of the selected term, not a live sync.
-The file contains course attendance but no profile, passwords or session
-credentials. Keep it private. AUMS UI opens it locally, does not upload it, and
-does not keep an imported copy after the view closes. Automatic cross-device
-sync and mobile extension distribution are not available.
-
-### Release for Chrome Web Store and Microsoft Edge Add-ons
-
-1. Verify the actual public dashboard origin you control. Build a store ZIP
-   using Python 3 (no package installation needed):
-
-   ```sh
-   python scripts/package-myamrita-connector.py --origin https://dashboard.example.org --out aums-myamrita.zip
-   ```
-
-   Replace the example origin. The ZIP contains only the packaged extension and
-   icons. It excludes local origins, credentials, HARs, tests and the website.
-2. Submit that ZIP in the Chrome Web Store Developer Dashboard and Microsoft
-   Edge Partner Center. Use the single purpose “display official MyAmrita
-   student dashboard information in AUMS UI.” Host `extension/PRIVACY.md` as your public privacy
-   notice and supply that URL, accurate privacy disclosures, reviewer access or
-   instructions approved by Amrita, and screenshots with fictional student data.
-   Do not supply a real student's account or MFA details.
-3. Once listings are available, set `VITE_MYAMRITA_CHROME_STORE` and
-   `VITE_MYAMRITA_EDGE_STORE` to their official HTTPS listing URLs and rebuild
-   AUMS UI. Verify the store-installed build on the exact production origin.
-   The app detects either store build without knowing its extension ID.
-
-**Local development only:** Load `extension/` unpacked and open
-`http://127.0.0.1:4173/` (Vite preview) or `http://localhost:3001/` (combined app).
-Reload the app after installing or reloading the extension. Unpacked installation
-and Developer Mode are not part of the intended public flow.
+The observed Microsoft flow returns its response to Amrita, not this app. The
+known Student Portal endpoints require Amrita's browser session. There is no
+verified server-side exchange, so live MyAmrita attendance, profiles, and
+absence synchronization are not offered by AUMS UI. Existing attendance,
+profile, and absence parsers are preserved; profile and absence parsing is not
+exposed to users. Legacy AUMS sign-in, attendance, calendar, GPA, and marks are
+unchanged.
 
 ## Architecture
 
