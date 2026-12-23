@@ -7,6 +7,7 @@ import { ToastProvider } from './components/ui/Toast';
 import { CourseDetailsModal } from './components/CourseDetailsModal';
 import { SpotlightSearch } from './components/SpotlightSearch';
 import { MyAmritaSnapshotImport } from './components/MyAmritaSnapshotImport';
+import { MyAmritaConnection } from './components/MyAmritaConnection';
 import { Card } from './components/ui/Card';
 import type { MyAmritaReport } from './lib/myAmrita';
 
@@ -410,6 +411,9 @@ export default function App() {
         )}
         {active === 'settings' && <div className="space-y-6">
           <Card><MyAmritaSnapshotImport onOpen={setSnapshot} /></Card>
+          <Card>
+            <MyAmritaConnection sessionId={sessionId} />
+          </Card>
           <LazySettingsPage onLogout={handleLogout} aumsConnected={!!sessionId} profile={sessionId ? profile : null} />
         </div>}
         </Suspense>

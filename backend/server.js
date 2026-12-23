@@ -10,6 +10,19 @@ import { withTiming } from './services/timing.js';
 // Playwright-backed modules load lazily — see browser/runtime.js. The default
 // HTTP path never imports `playwright` and never launches Chromium.
 import { loadBrowserRuntime } from './browser/runtime.js';
+import {
+  startMyAmritaAuth,
+  getMyAmritaAuthStatus,
+  completeMyAmritaAuth,
+  driveMyAmritaAuth,
+  fetchReportHtml,
+  ATTENDANCE_URL,
+  PROFILE_URL,
+  ABSENCES_URL,
+} from './services/myAmritaAuth.js';
+import { parseMyAmritaAttendance } from './parsers/myAmritaAttendance.js';
+import { parseMyAmritaProfile } from './parsers/myAmritaProfileServer.js';
+import { parseMyAmritaAbsences } from './parsers/myAmritaAbsencesServer.js';
 
 const app = express();
 app.use(cors());
@@ -639,6 +652,135 @@ api.get('/marks', async (req, res) => {
     const marksCode = error.message?.includes('taking too long') ? 'AUMS_TIMEOUT' : 'PLAYWRIGHT_ERROR';
     const marksStatus = marksCode === 'AUMS_TIMEOUT' ? 504 : 500;
     res.status(marksStatus).json({ success: false, code: marksCode, error: 'Failed to fetch marks data' });
+  }
+});
+
+// --- MyAmrita (Playwright auth + storageState session) ---------------------
+
+// POST /api/myamrita/connect — launch visible Playwright browser on MyAmrita
+// login. The user completes Microsoft sign-in + Authenticator there.
+api.post('/myamrita/connect', async (_req, res) => {
+  try {
+    const { sessionId } = await startMyAmritaAuth();
+    driveMyAmritaAuth(sessionId);
+    res.json({ success: true, sessionId });
+  } catch (error) {
+    console.error('MyAmrita connect error:', error.message);
+    res.status(500).json({ success: false, code: 'INTERNAL_ERROR', error: 'Failed to start MyAmrita connection' });
+  }
+});
+
+// GET /api/myamrita/auth-status/:sessionId — poll auth progress
+api.get('/myamrita/auth-status/:sessionId', (req, res) => {
+  const { sessionId } = req.params;
+  const status = getMyAmritaAuthStatus(sessionId);
+  if (status.phase === 'not_found') {
+    return res.status(404).json({ success: false, code: 'SESSION_EXPIRED', error: 'Auth session not found' });
+  }
+  res.json({ success: true, ...status });
+});
+
+// POST /api/myamrita/complete/:sessionId — save storageState, close browser
+api.post('/myamrita/complete/:sessionId', async (req, res) => {
+  const { sessionId } = req.params;
+  try {
+    const result = await completeMyAmritaAuth(sessionId);
+    res.json({ success: true, ...result });
+  } catch (error) {
+    console.error('MyAmrita complete error:', error.message);
+    res.status(400).json({ success: false, code: 'INTERNAL_ERROR', error: 'Failed to complete MyAmrita connection' });
+  }
+});
+
+// DELETE /api/myamrita/connect/:sessionId — disconnect and purge session
+api.delete('/myamrita/connect/:sessionId', (req, res) => {
+  const { sessionId } = req.params;
+  myAmritaSessions.delete(sessionId);
+  res.json({ success: true });
+});
+
+// Helper: fetch a MyAmrita report, parse it, return normalized payload
+async function getMyAmritaReport(sessionId, reportUrl, parser, parserName) {
+  const session = myAmritaSessions.get(sessionId);
+  if (!session) {
+    throw new Error('SESSION_EXPIRED');
+  }
+  session.lastAccess = Date.now();
+
+  const html = await withTimeout(
+    fetchReportHtml(sessionId, reportUrl),
+    60000,
+    'MyAmrita is taking too long to respond.'
+  );
+
+  let parsed;
+  try {
+    parsed = parser(html, session.selectedTermId || null);
+  } catch (error) {
+    if (error.code === 'MYAMRITA_ABSENCES_TERM_MISMATCH') {
+      throw error;
+    }
+    throw error;
+  }
+
+  return { success: true, ...parsed, updatedAt: new Date().toISOString() };
+}
+
+// GET /api/myamrita/attendance
+api.get('/myamrita/attendance', async (req, res) => {
+  const sessionId = req.headers['x-session-id'];
+  if (!sessionId) return res.status(401).json({ success: false, code: 'SESSION_EXPIRED', error: 'No session provided' });
+  try {
+    const result = await getMyAmritaReport(sessionId, ATTENDANCE_URL, parseMyAmritaAttendance, 'attendance');
+    res.json(result);
+  } catch (error) {
+    if (error.message === 'SESSION_EXPIRED') {
+      return res.status(401).json({ success: false, code: 'SESSION_EXPIRED', error: 'MyAmrita session expired. Please sign in again.' });
+    }
+    console.error('MyAmrita attendance error:', error.message);
+    res.status(500).json({ success: false, code: 'INTERNAL_ERROR', error: 'Failed to fetch attendance' });
+  }
+});
+
+// GET /api/myamrita/profile
+api.get('/myamrita/profile', async (req, res) => {
+  const sessionId = req.headers['x-session-id'];
+  if (!sessionId) return res.status(401).json({ success: false, code: 'SESSION_EXPIRED', error: 'No session provided' });
+  try {
+    const result = await getMyAmritaReport(sessionId, PROFILE_URL, parseMyAmritaProfile, 'profile');
+    res.json(result);
+  } catch (error) {
+    if (error.message === 'SESSION_EXPIRED') {
+      return res.status(401).json({ success: false, code: 'SESSION_EXPIRED', error: 'MyAmrita session expired. Please sign in again.' });
+    }
+    console.error('MyAmrita profile error:', error.message);
+    res.status(500).json({ success: false, code: 'INTERNAL_ERROR', error: 'Failed to fetch profile' });
+  }
+});
+
+// GET /api/myamrita/absences — requires selected term id query param
+api.get('/myamrita/absences', async (req, res) => {
+  const sessionId = req.headers['x-session-id'];
+  const termId = req.query.termId;
+  if (!sessionId) return res.status(401).json({ success: false, code: 'SESSION_EXPIRED', error: 'No session provided' });
+  if (!termId) return res.status(400).json({ success: false, code: 'INTERNAL_ERROR', error: 'Term ID required' });
+  try {
+    const html = await withTimeout(
+      fetchReportHtml(sessionId, ABSENCES_URL),
+      60000,
+      'MyAmrita is taking too long to respond.'
+    );
+    const result = parseMyAmritaAbsences(html, termId);
+    res.json({ success: true, ...result, updatedAt: new Date().toISOString() });
+  } catch (error) {
+    if (error.message === 'SESSION_EXPIRED') {
+      return res.status(401).json({ success: false, code: 'SESSION_EXPIRED', error: 'MyAmrita session expired. Please sign in again.' });
+    }
+    if (error.code === 'MYAMRITA_ABSENCES_TERM_MISMATCH') {
+      return res.status(400).json({ success: false, code: 'TERM_MISMATCH', error: 'Selected term no longer available. Please refresh and select a term.' });
+    }
+    console.error('MyAmrita absences error:', error.message);
+    res.status(500).json({ success: false, code: 'INTERNAL_ERROR', error: 'Failed to fetch absences' });
   }
 });
 
