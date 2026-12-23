@@ -9,7 +9,8 @@ interface AppShellProps {
   profile?: SidebarProfile;
   onNavigate: (key: NavKey) => void;
   onLogout: () => void;
-  onSearchOpen: () => void;
+  onSearchOpen?: () => void;
+  features?: readonly NavKey[];
   children: React.ReactNode;
 }
 
@@ -22,7 +23,7 @@ const titles: Record<NavKey, string> = {
   settings: 'Settings',
 };
 
-export function AppShell({ active, title, profile, onNavigate, onLogout, onSearchOpen, children }: AppShellProps) {
+export function AppShell({ active, title, profile, onNavigate, onLogout, onSearchOpen, features, children }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const handleNavigate = (key: NavKey) => {
@@ -37,6 +38,7 @@ export function AppShell({ active, title, profile, onNavigate, onLogout, onSearc
         onNavigate={handleNavigate}
         onLogout={onLogout}
         profile={profile}
+        features={features}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />

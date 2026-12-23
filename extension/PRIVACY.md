@@ -1,0 +1,9 @@
+# MyAmrita Connector privacy notice
+
+The connector's only purpose is to display attendance and optional academic profile information from the official Amrita Student Portal in the authorized AUMS UI website. It establishes access only after you select **Connect MyAmrita** and allow sharing. Profile viewing requires a separate approval. It uses the session managed by your browser; it does not read or transmit passwords, session cookies, or verification codes.
+
+The connector sends the selected term, course and section identifiers, faculty names, attendance counts, and the portal's published percentages to the authorized AUMS UI tab in your browser. If requested, it includes recorded absence dates and periods. If you request and allow the profile, it also shares the name, roll and application numbers, programme, academic details, contact email and phone, and a supported profile photo. It does not share government identifiers or relatives' information. The connector does not upload this data to a backend. It does not collect analytics, sell data, run ads, or sync records across devices. It temporarily holds results in the browser and stores only site permissions between browser sessions.
+
+The extension requests access to the authorized dashboard and the two official Amrita hosts needed to open sign-in and read attendance. It does not request access to Microsoft's sign-in pages. Use **Settings → Disconnect MyAmrita** in AUMS UI, or uninstall the extension, to revoke access. Disconnecting does not sign you out of Microsoft or the university portal.
+
+For questions, contact the publisher through the extension's store listing.

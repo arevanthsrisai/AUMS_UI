@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect MyAmrita</title></head>
+<body style="font: 16px system-ui; max-width: 36rem; margin: 12vh auto; padding: 0 1.25rem">
+  <h1>Connect MyAmrita</h1>
+  <p>Allow <strong id="site"></strong> to display your <span id="scope">attendance</span> from the official Student Portal in this browser?</p>
+  <p>The connector does not read your password, Authenticator codes, or cookies. You can disconnect in AUMS UI Settings.</p>
+  <button id="allow" disabled>Allow and continue</button>
+  <button id="deny">Cancel</button>
+  <p id="status" role="status"></p>
+  <script type="module" src="consent.mjs"></script>
+</body>
+</html>

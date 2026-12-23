@@ -17,6 +17,7 @@ interface SidebarProps {
   profile?: SidebarProfile;
   open: boolean;
   onClose: () => void;
+  features?: readonly NavKey[];
 }
 
 const navItems: { key: NavKey; label: string; icon: React.ElementType }[] = [
@@ -28,7 +29,7 @@ const navItems: { key: NavKey; label: string; icon: React.ElementType }[] = [
   { key: 'settings', label: 'Settings', icon: Settings },
 ];
 
-export function Sidebar({ active, onNavigate, onLogout, profile, open, onClose }: SidebarProps) {
+export function Sidebar({ active, onNavigate, onLogout, profile, open, onClose, features }: SidebarProps) {
   return (
     <>
       {/* Mobile overlay */}
@@ -53,7 +54,7 @@ export function Sidebar({ active, onNavigate, onLogout, profile, open, onClose }
 
         {/* Nav */}
         <nav className="flex-1 space-y-1 px-3 py-2" aria-label="Main navigation">
-          {navItems.map((item) => {
+          {navItems.filter(item => !features || features.includes(item.key)).map((item) => {
             const Icon = item.icon;
             const isActive = active === item.key;
             return (

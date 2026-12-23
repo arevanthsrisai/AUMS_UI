@@ -6,6 +6,10 @@ import { AppShell } from './components/layout/AppShell';
 import { ToastProvider } from './components/ui/Toast';
 import { CourseDetailsModal } from './components/CourseDetailsModal';
 import { SpotlightSearch } from './components/SpotlightSearch';
+import { MyAmritaConnection } from './components/MyAmritaConnection';
+import { Card } from './components/ui/Card';
+import { askConnector, readMyAmritaReport, loadMyAmritaConnection, saveMyAmritaConnection, loadAttendanceSource, saveAttendanceSource,
+  type AttendanceSource, type ConnectorStage, type MyAmritaReport } from './lib/myAmrita';
 
 // Route-level code splitting: only the active page's chunk (and its heavy
 // vendor deps — recharts, d3) is downloaded, in parallel with the initial
@@ -18,6 +22,9 @@ const LazyGpaPage = lazy(() => import('./pages/GpaPage').then((m) => ({ default:
 const LazyMarksPage = lazy(() => import('./pages/MarksPage').then((m) => ({ default: m.MarksPage })));
 const LazyCalendarPage = lazy(() => import('./pages/CalendarPage').then((m) => ({ default: m.CalendarPage })));
 const LazySettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+
+const LazyMyAmritaAttendance = lazy(() => import('./pages/MyAmritaAttendancePage').then((m) => ({ default: m.MyAmritaAttendancePage })));
+const LazyMyAmritaProfile = lazy(() => import('./components/MyAmritaProfileCard').then((m) => ({ default: m.MyAmritaProfileCard })));
 
 function PageFallback() {
   return (
@@ -87,6 +94,10 @@ export interface GpaSummaryData {
 
 export default function App() {
   const [sessionId, setSessionId] = useState<string | null>(() => loadSession());
+  const [myAmritaConnected, setMyAmritaConnected] = useState(loadMyAmritaConnection);
+  const [initialReport, setInitialReport] = useState<MyAmritaReport | null>(null);
+  const [attendanceSource, setAttendanceSource] = useState(loadAttendanceSource);
+  const [addingAums, setAddingAums] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState<boolean>(() => !!loadSession());
@@ -118,7 +129,8 @@ export default function App() {
       if (data.success && data.sessionId) {
         saveSession(data.sessionId);
         setSessionId(data.sessionId);
-        setActive('dashboard');
+        setActive(addingAums ? 'settings' : 'dashboard');
+        setAddingAums(false);
         setRestoring(false);
       } else {
         // Use code for deterministic error display
@@ -141,7 +153,7 @@ export default function App() {
     }
   };
 
-  const handleLogout = async () => {
+  const disconnectAums = async () => {
     if (sessionId) {
       try {
         await fetchWithTimeout(`${API_BASE}/logout`, {
@@ -162,6 +174,35 @@ export default function App() {
     setError(null);
     setRestoring(false);
     setRestoreError(null);
+  };
+
+  const connectMyAmrita = async (onStage: (stage: ConnectorStage) => void) => {
+    const report = await readMyAmritaReport({ interactive: true, onStage });
+    saveMyAmritaConnection(true);
+    setMyAmritaConnected(true);
+    setInitialReport(report);
+    setActive('attendance');
+  };
+
+  const disconnectMyAmrita = async () => {
+    if (myAmritaConnected) {
+      try { await askConnector('disconnect'); }
+      catch (error) { if ((error as { code?: string }).code !== 'MISSING') throw error; }
+    }
+    saveMyAmritaConnection(false);
+    setMyAmritaConnected(false);
+    setInitialReport(null);
+  };
+
+  const handleLogout = async () => {
+    try { await disconnectMyAmrita(); }
+    catch {
+      alert('Could not revoke connector access. Disable the MyAmrita Connector in browser settings if needed.');
+      saveMyAmritaConnection(false);
+      setMyAmritaConnected(false);
+      setInitialReport(null);
+    }
+    await disconnectAums();
   };
 
   const handleSessionExpired = useCallback(() => {
@@ -297,10 +338,10 @@ export default function App() {
 
   // Persist UI state (route etc.) whenever it changes.
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId && !myAmritaConnected) return;
     const ui = loadUiState() || {};
     saveUiState({ ...ui, active });
-  }, [active, sessionId]);
+  }, [active, sessionId, myAmritaConnected]);
 
   // Manual retry (used by the profile error banner).
   const retryProfile = useCallback(() => {
@@ -318,6 +359,7 @@ export default function App() {
 
   // Global Ctrl/Cmd+K opens Spotlight search.
   useEffect(() => {
+    if (!sessionId) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -326,7 +368,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [sessionId]);
 
   if (restoring || loading) {
     return (
@@ -345,31 +387,38 @@ export default function App() {
     );
   }
 
-  if (!sessionId) {
+  const myConnection = <MyAmritaConnection connected={!!myAmritaConnected} connect={connectMyAmrita} disconnect={disconnectMyAmrita} />;
+  if ((!sessionId && !myAmritaConnected) || addingAums) {
     return (
       <MotionConfig reducedMotion="user">
         <Login
           onLogin={handleLogin}
           error={error || restoreError || null}
           disabled={loading}
+          alternative={addingAums
+            ? <button type="button" className="btn-secondary w-full" onClick={() => { setAddingAums(false); setError(null); }}>Back to MyAmrita</button>
+            : <>{myConnection}<p className="mt-3 text-xs text-ink-faint">To use both portals, connect either one first, then add the other in Settings.</p></>}
         />
       </MotionConfig>
     );
   }
 
+  const visiblePage = sessionId || active === 'settings' ? active : 'attendance';
+  const showMyAmrita = !!myAmritaConnected && (!sessionId || attendanceSource === 'myamrita');
   return (
     <MotionConfig reducedMotion="user">
     <ToastProvider>
       <AppShell
-        active={active}
+        active={visiblePage}
         title=""
-        profile={profile ?? undefined}
+        profile={visiblePage === 'attendance' && showMyAmrita ? undefined : profile ?? undefined}
         onNavigate={handleNavigate}
         onLogout={handleLogout}
-        onSearchOpen={() => setSearchOpen(true)}
+        onSearchOpen={sessionId ? () => setSearchOpen(true) : undefined}
+        features={sessionId ? undefined : ['attendance', 'settings']}
       >
         <Suspense fallback={<PageFallback />}>
-        {active === 'dashboard' && (
+        {visiblePage === 'dashboard' && sessionId && (
           <LazyDashboardPage
             sessionId={sessionId}
             profile={profile}
@@ -379,34 +428,53 @@ export default function App() {
             onNavigate={setActive}
           />
         )}
-        {active === 'attendance' && (
-          <LazyAttendancePage
-            sessionId={sessionId}
-            onOpenSubject={(s, sem) => handleOpenSubject(s, sem)}
-            preferredSemester={currentSemester ?? undefined}
-          />
-        )}
-        {active === 'gpa' && (
+        {visiblePage === 'attendance' && <>
+          {sessionId && myAmritaConnected && <label className="mb-4 flex items-center gap-3 text-sm font-medium text-ink-soft">
+            Attendance source
+            <select className="input w-auto" value={attendanceSource} onChange={event => {
+              const source = event.target.value as AttendanceSource;
+              setAttendanceSource(source);
+              saveAttendanceSource(source);
+            }}>
+              <option value="myamrita">MyAmrita</option><option value="aums">AUMS</option>
+            </select>
+          </label>}
+          {showMyAmrita && myAmritaConnected
+            ? <LazyMyAmritaAttendance initial={initialReport} />
+            : sessionId && <LazyAttendancePage sessionId={sessionId} onOpenSubject={handleOpenSubject} preferredSemester={currentSemester ?? undefined} />}
+        </>}
+        {visiblePage === 'gpa' && sessionId && (
           <LazyGpaPage
             sessionId={sessionId}
             onSessionExpired={handleSessionExpired}
             currentSemester={currentSemester ?? undefined}
           />
         )}
-        {active === 'calendar' && <LazyCalendarPage sessionId={sessionId} preferredSemester={currentSemester ?? undefined} />}
-        {active === 'marks' && (
+        {visiblePage === 'calendar' && sessionId && <LazyCalendarPage sessionId={sessionId} preferredSemester={currentSemester ?? undefined} />}
+        {visiblePage === 'marks' && sessionId && (
           <LazyMarksPage
             sessionId={sessionId}
             onSessionExpired={handleSessionExpired}
             preferredSemester={currentSemester ?? undefined}
           />
         )}
-        {active === 'settings' && <LazySettingsPage onLogout={handleLogout} profile={profile} />}
+        {visiblePage === 'settings' && <div className="space-y-6">
+          <Card className="space-y-4">
+            <h2 className="font-display text-xl font-bold text-ink">Portal connections</h2>
+            {sessionId
+              ? <button type="button" className="btn-secondary" onClick={() => void disconnectAums()}>Disconnect AUMS</button>
+              : <button type="button" className="btn-secondary" onClick={() => { setAddingAums(true); setError(null); }}>Connect AUMS</button>}
+            <p className="text-xs text-ink-faint">Attendance and profile records from the two portals are kept separate.</p>
+            {myConnection}
+          </Card>
+          {myAmritaConnected && <LazyMyAmritaProfile aumsRoll={sessionId ? profile?.rollNumber : undefined} />}
+          <LazySettingsPage onLogout={handleLogout} aumsConnected={!!sessionId} profile={sessionId ? profile : null} />
+        </div>}
         </Suspense>
       </AppShell>
 
       <AnimatePresence>
-        {openSubject && (
+        {openSubject && sessionId && (
           <CourseDetailsModal
             sessionId={sessionId}
             semesterId={openSubject.semesterId}
@@ -417,14 +485,14 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <SpotlightSearch
+      {sessionId && <SpotlightSearch
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         sessionId={sessionId}
         profile={profile}
         gpaSummary={gpaSummary}
         onNavigate={setActive}
-      />
+      />}
     </ToastProvider>
     </MotionConfig>
   );

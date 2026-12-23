@@ -15,9 +15,10 @@ interface LoginProps {
   onLogin: (username: string, password: string) => void;
   error: string | null;
   disabled?: boolean;
+  alternative?: React.ReactNode;
 }
 
-export default function Login({ onLogin, error, disabled = false }: LoginProps) {
+export default function Login({ onLogin, error, disabled = false, alternative }: LoginProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -152,7 +153,7 @@ export default function Login({ onLogin, error, disabled = false }: LoginProps) 
                 </>
               ) : (
                 <>
-                  <LogIn className="h-4 w-4" /> Sign in
+                  <LogIn className="h-4 w-4" /> Sign in to AUMS
                 </>
               )}
             </button>
@@ -161,6 +162,7 @@ export default function Login({ onLogin, error, disabled = false }: LoginProps) 
           <p className="mt-6 text-center text-xs text-ink-faint">
             Use your AUMS credentials to continue
           </p>
+          {alternative && <div className="mt-5 border-t border-border pt-5">{alternative}</div>}
         </div>
       </div>
     </div>
