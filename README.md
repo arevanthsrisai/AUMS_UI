@@ -22,6 +22,17 @@ the university site. That site keeps and expires its own browser session. AUMS
 UI does not request Microsoft credentials, receive university session cookies,
 or claim to be signed into MyAmrita.
 
+**Direct attendance sync (beta):** In AUMS UI, open **Set up direct attendance
+sync** and save its link as a bookmark. While viewing your chosen term in the
+official Attendance Report, run the bookmark and approve the dashboard origin
+shown in the prompt. A new AUMS UI tab displays the report and its last
+successful sync time. This transfers only visible attendance rows and the
+selected term between browser tabs. Nothing is uploaded, and there is no
+background refresh. The result stays in the receiving tab until it is closed
+or reloaded; use **Save attendance snapshot** if you want a portable copy.
+The browser must allow the new tab and keep it linked to the portal tab. If
+it does not, use one of the offline options below.
+
 **Copy and paste:** Choose a term in the official Attendance Report, copy the
 table including its column headings, and paste it in **Paste attendance table**
 in AUMS UI. Review the detected section count, then select **Use copied

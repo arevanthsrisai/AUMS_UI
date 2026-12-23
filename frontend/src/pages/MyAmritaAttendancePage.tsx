@@ -4,14 +4,14 @@ import { ProgressRing } from '../components/ui/ProgressRing';
 import { Badge } from '../components/ui/Badge';
 import { OFFICIAL_ATTENDANCE, type MyAmritaReport } from '../lib/myAmrita';
 
-export function MyAmritaAttendancePage({ report }: { report: MyAmritaReport }) {
+export function MyAmritaAttendancePage({ report, synchronized = false }: { report: MyAmritaReport; synchronized?: boolean }) {
   const [error, setError] = useState('');
   const term = report.terms.find(item => item.id === report.selectedTermId);
   return <div className="space-y-6">
     <Card className="space-y-3">
       <h2 className="font-display text-xl font-bold text-ink">MyAmrita attendance</h2>
-      <p className="text-sm font-medium text-ink">{term?.name} · Saved report, not live</p>
-      <p className="text-sm text-ink-faint">{report.updatedAt ? `Recorded: ${new Date(report.updatedAt).toLocaleString()}` : 'The source file does not provide a verified capture time.'} This copy does not refresh.</p>
+      <p className="text-sm font-medium text-ink">{term?.name} · {synchronized ? 'Synced manually, not live' : 'Saved report, not live'}</p>
+      <p className="text-sm text-ink-faint">{report.updatedAt ? `${synchronized ? 'Last successful sync' : 'Recorded'}: ${new Date(report.updatedAt).toLocaleString()}` : 'The source file does not provide a verified capture time.'} This copy does not refresh automatically.</p>
       <div className="flex flex-wrap gap-2">
         <a className="btn-secondary min-h-[44px]" href={OFFICIAL_ATTENDANCE} target="_blank" rel="noopener noreferrer">Open live report on MyAmrita</a>
         <button type="button" className="btn-secondary min-h-[44px]" onClick={async () => {

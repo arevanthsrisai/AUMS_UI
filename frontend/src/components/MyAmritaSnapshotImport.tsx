@@ -1,11 +1,15 @@
 import { useRef, useState } from 'react';
 import { OFFICIAL_ATTENDANCE, OFFICIAL_LOGIN, type MyAmritaReport } from '../lib/myAmrita';
+import { attendanceBookmarklet } from '../lib/myAmritaBookmarklet';
+import { attendanceHeader } from '../lib/myAmritaAttendanceDocument.mjs';
 
 export function MyAmritaSnapshotImport({ onOpen }: { onOpen: (report: MyAmritaReport) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<MyAmritaReport | null>(null);
+  const [setupStatus, setSetupStatus] = useState('');
+  const bookmarklet = attendanceBookmarklet(location.origin, attendanceHeader);
   return <section className="space-y-3" aria-label="MyAmrita attendance">
     <h2 className="font-display font-bold text-ink">MyAmrita</h2>
     <p className="text-sm text-ink-faint">Sign in on the official site for live data. AUMS UI does not connect to your MyAmrita account.</p>
@@ -13,6 +17,19 @@ export function MyAmritaSnapshotImport({ onOpen }: { onOpen: (report: MyAmritaRe
       <a className="btn-secondary min-h-[44px]" href={OFFICIAL_ATTENDANCE} target="_blank" rel="noopener noreferrer">Open Attendance Report</a>
       <button type="button" className="btn-secondary min-h-[44px]" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Opening…' : 'Open saved report'}</button>
     </div>
+    {bookmarklet && <details className="space-y-2 text-sm text-ink-soft">
+      <summary className="cursor-pointer py-2 font-medium">Set up direct attendance sync (beta)</summary>
+      <p>On desktop, show the bookmarks bar and drag the link below onto it. On mobile, save a bookmark and replace its address with the setup link. Name it <strong>Sync MyAmrita attendance</strong>. Mobile support varies by browser.</p>
+      <div className="flex flex-wrap gap-2">
+        <a className="btn-secondary min-h-[44px]" draggable="true" ref={link => { link?.setAttribute('href', bookmarklet); }} onClick={event => event.preventDefault()}>Sync MyAmrita attendance</a>
+        <button className="btn-secondary min-h-[44px]" type="button" onClick={async () => {
+          try { await navigator.clipboard.writeText(bookmarklet); setSetupStatus('Setup link copied. Paste it into the bookmark address.'); }
+          catch { setSetupStatus('Could not copy the setup link. Try dragging the link on desktop.'); }
+        }}>Copy setup link</button>
+      </div>
+      {setupStatus && <p role="status">{setupStatus}</p>}
+      <p>On the official Attendance Report, choose a term, run the saved bookmark, and confirm the destination <strong>{location.origin}</strong>. The report opens in a new dashboard tab without uploading it. If the browser blocks the transfer, use paste or a saved report below.</p>
+    </details>}
     <label className="block space-y-2 text-sm text-ink-soft">
       <span className="block font-medium">Paste attendance table</span>
       <span className="block">Copy the headings and rows from your MyAmrita Attendance Report, then paste here. Nothing is uploaded or refreshed automatically.</span>
