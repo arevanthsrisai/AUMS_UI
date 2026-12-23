@@ -23,10 +23,6 @@ export function parseMyAmritaProfile(html) {
     ['batch', 'batch'],
     ['campus', 'campus'],
     ['school', 'school'],
-    ['allotment', 'allotment'],
-    ['application no', 'applicationNumber'],
-    ['mobile number', 'phone'],
-    ['email', 'email'],
   ]);
 
   let profile = null;

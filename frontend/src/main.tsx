@@ -4,7 +4,7 @@ import App from './App'
 import './index.css'
 
 const MyAmritaSyncReceiver = React.lazy(() => import('./components/MyAmritaSyncReceiver'))
-const syncNonce = location.hash.match(/^#myamrita-sync=([a-f0-9]{32})$/)?.[1]
+const syncNonce = location.hash.match(/^#myamrita-sync=([a-f0-9]{32})$/)?.[1] ?? (location.hash === '#myamrita-saved' ? 'saved' : undefined)
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

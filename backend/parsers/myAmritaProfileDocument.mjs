@@ -1,10 +1,10 @@
 // Runs only in the official profile document. Return an explicit academic and
 // contact allowlist, not page HTML, government identifiers, or relatives' data.
-export function readProfileIdentity({ visibleOnly = false, includePrivateContact = true } = {}) {
+export function readProfileIdentity({ visibleOnly = false, includePrivateContact = true, doc = document } = {}) {
   const clean = (value) => value.replace(/\s+/g, ' ').trim();
   const visible = (element) => !visibleOnly || (element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible');
   const valueOf = (element) => clean(visibleOnly ? element.innerText : element.textContent);
-  const tables = [...document.querySelectorAll('table')];
+  const tables = [...doc.querySelectorAll('table')];
   const extract = (table, schema) => {
     const out = {};
     for (const row of table.rows) {

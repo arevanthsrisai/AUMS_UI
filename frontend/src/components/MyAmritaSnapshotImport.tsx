@@ -11,6 +11,7 @@ export function MyAmritaSnapshotImport({ onOpen }: { onOpen: (report: MyAmritaRe
   const [setupStatus, setSetupStatus] = useState('');
   const bookmarklet = attendanceBookmarklet(location.origin, attendanceHeader);
   return <section className="space-y-3" aria-label="MyAmrita attendance">
+    <a href="/#myamrita-saved" className="btn-secondary min-h-[44px]" target="_blank" rel="noopener noreferrer">Open saved MyAmrita dashboard</a>
     <h2 className="font-display font-bold text-ink">MyAmrita</h2>
     <p className="text-sm text-ink-faint">Sign in on the official site for live data. AUMS UI does not connect to your MyAmrita account.</p>
     <div className="flex flex-wrap gap-2">
@@ -28,7 +29,7 @@ export function MyAmritaSnapshotImport({ onOpen }: { onOpen: (report: MyAmritaRe
         }}>Copy setup link</button>
       </div>
       {setupStatus && <p role="status">{setupStatus}</p>}
-      <p>Open Attendance Report, Profile, or Absent Report on MyAmrita, run the bookmark, and approve <strong>{location.origin}</strong>. Only the report you approve is transferred. It survives reloads in the receiving tab until you clear it or close the tab. No uploads. For attendance, the clipboard and file imports below remain available.</p>
+      <p>Open Attendance Report on MyAmrita to sync all three reports together. Run the bookmark; it sends the reports only to <strong>{location.origin}</strong>. The combined snapshot stays in this browser until cleared. You can still sync Profile or Absent Report individually; those copies stay in their receiving tab. No uploads. For attendance, the clipboard and file imports below remain available.</p>
     </details>}
     <label className="block space-y-2 text-sm text-ink-soft">
       <span className="block font-medium">Paste attendance table</span>

@@ -31,7 +31,7 @@ export function parseMyAmritaAttendance(html) {
   const $ = load(html);
   const select = $('select[name="academic_term_id"]');
   const table = $('table#home_tab');
-  if (select.length !== 1 || table.length !== 1) throw invalid();
+  if (select.length !== 1 || table.length > 1) throw invalid();
 
   const terms = [];
   const ids = new Set();
@@ -49,6 +49,12 @@ export function parseMyAmritaAttendance(html) {
     }
   }
   if (!terms.length) throw invalid();
+
+  // Some valid terms (for example ASB-only terms, or terms before the
+  // student's attendance history) render the selected-term page without an
+  // attendance table. That is an empty report, not an authentication or
+  // layout failure — the login/unrecognized pages fail the select check above.
+  if (table.length === 0) return { terms, selectedTermId, subjects: [] };
 
   const rows = table.find('tr').toArray();
   const cells = (row) => $(row).children('td, th').toArray();

@@ -1,35 +1,18 @@
 /**
- * MyAmrita API client.
+ * MyAmrita connection API client.
  *
- * All endpoints require the AUMS sessionId (x-session-id header) for the
- * data-fetching endpoints. The auth endpoints (connect, auth-status,
- * complete) use a separate Playwright auth sessionId returned by connect.
+ * The application token is an opaque identifier stored in localStorage.
+ * University session cookies never reach the browser application.
  */
 
 import { API_BASE, fetchWithTimeout } from './api';
 
-export interface MyAmritaAuthStatus {
-  phase: 'in_progress' | 'on_login_page' | 'waiting_mfa' | 'mfa_number_matching' | 'on_students_portal' | 'complete' | 'failed' | 'not_found' | 'timeout';
-  mfaNumber?: string;
-  error?: string;
-  url?: string;
-  title?: string;
+export interface AcademicTerm {
+  id: string;
+  name: string;
 }
 
-export interface MyAmritaConnectResult {
-  success: boolean;
-  sessionId?: string;
-  code?: string;
-  error?: string;
-}
-
-export interface MyAmritaCompleteResult {
-  success: boolean;
-  sessionId?: string;
-  error?: string;
-}
-
-export interface MyAmritaAttendanceSubject {
+export interface MyAmritaSubject {
   courseId: string;
   className: string;
   courseCode: string;
@@ -43,30 +26,14 @@ export interface MyAmritaAttendanceSubject {
   medicalLeave: number | null;
 }
 
-export interface MyAmritaAttendanceData {
-  success: boolean;
-  terms: { id: string; name: string }[];
-  selectedTermId: string;
-  subjects: MyAmritaAttendanceSubject[];
-  updatedAt: string;
-}
-
-export interface MyAmritaProfileData {
-  success: boolean;
-  profile: {
-    name?: string;
-    rollNumber?: string;
-    programme?: string;
-    specialization?: string;
-    batch?: string;
-    campus?: string;
-    school?: string;
-    allotment?: string;
-    applicationNumber?: string;
-    phone?: string;
-    email?: string;
-  };
-  updatedAt: string;
+export interface MyAmritaProfile {
+  name?: string;
+  rollNumber?: string;
+  programme?: string;
+  specialization?: string;
+  batch?: string;
+  campus?: string;
+  school?: string;
 }
 
 export interface MyAmritaAbsenceDate {
@@ -79,90 +46,182 @@ export interface MyAmritaAbsenceSection {
   dates: MyAmritaAbsenceDate[];
 }
 
-export interface MyAmritaAbsencesData {
+export type MyAmritaReportKey = 'attendance' | 'profile' | 'absences';
+
+export interface MyAmritaConnectionData {
+  success: true;
+  connected: true;
+  remember: boolean;
+  needsReconnect: boolean;
+  terms: AcademicTerm[];
+  selectedTermId: string | null;
+  profile: MyAmritaProfile | null;
+  attendance: { subjects: MyAmritaSubject[] } | null;
+  absences: { absences: MyAmritaAbsenceSection[] } | null;
+  updatedAt: {
+    attendance: string | null;
+    profile: string | null;
+    absences: string | null;
+  };
+  lastSuccessfulRefresh: string | null;
+  cached: boolean;
+  reportErrors: Partial<Record<MyAmritaReportKey | 'session', string>>;
+}
+
+export type MyAmritaAuthPhase =
+  | 'waiting-browser'
+  | 'connecting'
+  | 'retrieving'
+  | 'complete'
+  | 'failed'
+  | 'timeout'
+  | 'cancelled';
+
+export interface MyAmritaAuthStatus {
+  success?: boolean;
+  phase: MyAmritaAuthPhase;
+  sessionId?: string;
+  data?: MyAmritaConnectionData;
+  code?: string;
+  error?: string;
+}
+
+export interface MyAmritaConnectResponse {
   success: boolean;
-  selectedTermId: string;
-  absences: MyAmritaAbsenceSection[];
-  updatedAt: string;
+  authId?: string;
+  phase?: MyAmritaAuthPhase;
+  portalUrl?: string;
+  expiresInSeconds?: number;
+  code?: string;
+  error?: string;
 }
 
-/**
- * Start a Myamrita authentication session. Launches a visible Playwright
- * browser on the MyAmrita login page.
- */
-export async function myAmritaConnect(controller: AbortController): Promise<MyAmritaConnectResult> {
-  const res = await fetchWithTimeout(`${API_BASE}/myamrita/connect`, {
+export interface MyAmritaApiResult<T> {
+  ok: boolean;
+  status: number;
+  data: T | null;
+  code?: string;
+  error?: string;
+}
+
+const TOKEN_KEY = 'aums-ui:myamrita-session:1';
+const PROVIDER_KEY = 'aums-ui:active-provider:1';
+const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
+
+export function loadMyAmritaToken(): string | null {
+  try {
+    const value = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
+    return value && TOKEN_PATTERN.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Persist the opaque token across visits only when the student asked to stay signed in. */
+export function saveMyAmritaToken(token: string, persist = true): void {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
+    (persist ? localStorage : sessionStorage).setItem(TOKEN_KEY, token);
+  } catch { /* storage unavailable */ }
+}
+
+export function clearMyAmritaToken(): void {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
+  } catch { /* storage unavailable */ }
+}
+
+export type ProviderId = 'aums' | 'myamrita';
+
+export function loadActiveProvider(): ProviderId | null {
+  try {
+    const value = localStorage.getItem(PROVIDER_KEY);
+    return value === 'aums' || value === 'myamrita' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveProvider(provider: ProviderId | null): void {
+  try {
+    if (provider) localStorage.setItem(PROVIDER_KEY, provider);
+    else localStorage.removeItem(PROVIDER_KEY);
+  } catch { /* storage unavailable */ }
+}
+
+function authHeaders(token: string): Record<string, string> {
+  return { 'x-myamrita-session-id': token };
+}
+
+async function readBody(response: Response): Promise<any> {
+  try { return await response.json(); } catch { return null; }
+}
+
+export async function startMyAmritaConnect(remember: boolean): Promise<{ ok: boolean; status: number; body: MyAmritaConnectResponse }> {
+  const response = await fetchWithTimeout(`${API_BASE}/myamrita/connect`, {
     method: 'POST',
-    signal: controller.signal,
-  }, 30_000);
-  return res.json();
-}
-
-/**
- * Poll MyAmrita authentication progress.
- */
-export async function myAmritaAuthStatus(authSessionId: string, controller: AbortController): Promise<MyAmritaAuthStatus> {
-  const res = await fetchWithTimeout(`${API_BASE}/myamrita/auth-status/${authSessionId}`, {
-    method: 'GET',
-    signal: controller.signal,
-  }, 10_000);
-  return res.json();
-}
-
-/**
- * Complete MyAmrita authentication: save storageState, close browser.
- */
-export async function myAmritaComplete(authSessionId: string, controller: AbortController): Promise<MyAmritaCompleteResult> {
-  const res = await fetchWithTimeout(`${API_BASE}/myamrita/complete/${authSessionId}`, {
-    method: 'POST',
-    signal: controller.signal,
-  }, 30_000);
-  return res.json();
-}
-
-/**
- * Disconnect MyAmrita and purge session.
- */
-export async function myAmritaDisconnect(authSessionId: string, controller: AbortController): Promise<{ success: boolean }> {
-  const res = await fetchWithTimeout(`${API_BASE}/myamrita/connect/${authSessionId}`, {
-    method: 'DELETE',
-    signal: controller.signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ remember }),
   }, 15_000);
-  return res.json();
+  const body = await readBody(response);
+  return {
+    ok: response.ok && !!body?.success,
+    status: response.status,
+    body: body ?? { success: false, error: 'Unable to start MyAmrita sign-in.' },
+  };
 }
 
-/**
- * Fetch MyAmrita attendance report.
- */
-export async function myAmritaAttendance(sessionId: string, controller: AbortController): Promise<MyAmritaAttendanceData> {
-  const res = await fetchWithTimeout(`${API_BASE}/myamrita/attendance`, {
-    method: 'GET',
-    headers: { 'x-session-id': sessionId },
-    signal: controller.signal,
-  }, 60_000);
-  return res.json();
+export async function getMyAmritaAuthStatus(authId: string): Promise<{ ok: boolean; status: number; body: MyAmritaAuthStatus | null }> {
+  const response = await fetchWithTimeout(`${API_BASE}/myamrita/auth-status/${encodeURIComponent(authId)}`, { method: 'GET' }, 10_000);
+  const body = await readBody(response);
+  return { ok: response.ok, status: response.status, body };
 }
 
-/**
- * Fetch MyAmrita academic profile.
- */
-export async function myAmritaProfile(sessionId: string, controller: AbortController): Promise<MyAmritaProfileData> {
-  const res = await fetchWithTimeout(`${API_BASE}/myamrita/profile`, {
-    method: 'GET',
-    headers: { 'x-session-id': sessionId },
-    signal: controller.signal,
-  }, 60_000);
-  return res.json();
+export async function cancelMyAmritaAuth(authId: string): Promise<void> {
+  try {
+    await fetchWithTimeout(`${API_BASE}/myamrita/auth/${encodeURIComponent(authId)}/cancel`, { method: 'POST' }, 10_000);
+  } catch { /* best effort */ }
 }
 
-/**
- * Fetch MyAmrita recorded absences for a term.
- */
-export async function myAmritaAbsences(sessionId: string, termId: string, controller: AbortController): Promise<MyAmritaAbsencesData> {
-  const res = await fetchWithTimeout(`${API_BASE}/myamrita/absences?termId=${encodeURIComponent(termId)}`, {
-    method: 'GET',
-    headers: { 'x-session-id': sessionId },
-    signal: controller.signal,
+export function myAmritaAuthEventsUrl(authId: string): string {
+  return `${API_BASE}/myamrita/auth-status/${encodeURIComponent(authId)}/events`;
+}
+
+export async function getMyAmritaSession(token: string): Promise<MyAmritaApiResult<MyAmritaConnectionData>> {
+  const response = await fetchWithTimeout(`${API_BASE}/myamrita/session`, { headers: authHeaders(token) }, 15_000);
+  const body = await readBody(response);
+  return {
+    ok: response.ok && !!body?.success,
+    status: response.status,
+    data: response.ok && body?.success ? body : null,
+    code: body?.code,
+    error: body?.error,
+  };
+}
+
+export async function refreshMyAmritaSession(token: string, term?: string): Promise<MyAmritaApiResult<MyAmritaConnectionData>> {
+  const response = await fetchWithTimeout(`${API_BASE}/myamrita/refresh`, {
+    method: 'POST',
+    headers: { ...authHeaders(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify(term ? { term } : {}),
   }, 60_000);
-  return res.json();
+  const body = await readBody(response);
+  return {
+    ok: response.ok && !!body?.success,
+    status: response.status,
+    data: response.ok && body?.success ? body : null,
+    code: body?.code,
+    error: body?.error,
+  };
+}
+
+export async function disconnectMyAmritaSession(token: string): Promise<void> {
+  try {
+    await fetchWithTimeout(`${API_BASE}/myamrita/disconnect`, {
+      method: 'POST',
+      headers: authHeaders(token),
+    }, 15_000);
+  } catch { /* best effort; local connection is cleared regardless */ }
 }

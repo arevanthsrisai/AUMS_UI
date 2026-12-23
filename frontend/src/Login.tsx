@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from 'react';
-import { Eye, EyeOff, LogIn, User, Lock, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, LogIn, User, Lock, AlertCircle } from 'lucide-react';
 
 // Honest status lines: each describes a real phase of the login pipeline
 // (CAS handshake → credential check → AUMS workspace). Login takes a few
@@ -16,9 +16,10 @@ interface LoginProps {
   error: string | null;
   disabled?: boolean;
   alternative?: React.ReactNode;
+  onBack?: () => void;
 }
 
-export default function Login({ onLogin, error, disabled = false, alternative }: LoginProps) {
+export default function Login({ onLogin, error, disabled = false, alternative, onBack }: LoginProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -50,6 +51,15 @@ export default function Login({ onLogin, error, disabled = false, alternative }:
     <div className="relative flex min-h-screen items-center justify-center bg-aurora px-4 py-6 sm:py-10">
       <div className="w-full max-w-sm">
         <div className="glass rounded-xl p-8 shadow-pop sm:p-10">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="mb-5 inline-flex min-h-[44px] items-center gap-2 rounded-lg px-2 text-sm font-medium text-ink-soft transition hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden /> All providers
+            </button>
+          )}
           {/* Brand */}
           <div className="mb-8 flex flex-col items-center text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-brand-500 text-lg font-bold text-white">

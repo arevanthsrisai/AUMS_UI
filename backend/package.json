@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "node --watch server.js",
     "start": "node server.js",
-    "test": "node --test tests/test_optimizations.mjs tests/test_http_client.mjs tests/test_deployment.mjs tests/test_myamrita_attendance.mjs",
+    "test": "node --test tests/test_optimizations.mjs tests/test_http_client.mjs tests/test_deployment.mjs tests/test_myamrita_attendance.mjs tests/test_myamrita_reports.mjs tests/test_myamrita_session.mjs",
     "verify": "node ../scripts/verify.mjs"
   },
   "dependencies": {

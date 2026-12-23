@@ -5,14 +5,14 @@ import { readAbsences } from '../../../backend/parsers/myAmritaAbsencesDocument.
 function sendReport(destination: string, header: string, protocol: string, profile: typeof readProfileIdentity, absences: typeof readAbsences) {
   const fail = (reason: string) => window.alert(`${reason} Attendance can still be imported via the clipboard fallback.`);
   if (location.origin !== 'https://students.amrita.edu') return fail('Open an official MyAmrita report first.');
-  let resource: string, title: string, data: unknown;
+  let resource: string, data: unknown;
+  const combined = location.pathname === '/client/class-attendance';
   const visible = (el: HTMLElement) => el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible';
   let term = null;
   if (location.pathname === '/client/profile') {
     resource = 'profile';
     data = profile({ visibleOnly: true, includePrivateContact: false })?.profile;
     if (!data) return fail('No supported academic profile found.');
-    title = 'the visible academic profile (including name and roll number, excluding photo and contact details)';
   } else if (location.pathname === '/client/class-attendance' || location.pathname === '/client/absent-report') {
     const select = document.querySelector<HTMLSelectElement>('select[name="academic_term_id"]');
     const choice = select && visible(select) ? select.selectedOptions[0] : null;
@@ -22,7 +22,6 @@ function sendReport(destination: string, header: string, protocol: string, profi
       const report = term && absences(term.id, true);
       if (!report) return fail('No supported absence report found for the selected term.');
       data = report.absences;
-      title = 'the visible recorded absences (course sections, dates and periods)';
     } else {
       resource = 'attendance';
       const table = document.querySelector<HTMLTableElement>('table#home_tab');
@@ -31,21 +30,36 @@ function sendReport(destination: string, header: string, protocol: string, profi
       const rows = [...table.rows].slice(1).filter(visible).map(row => [...row.cells].map(cell => visible(cell) ? cell.innerText.trim() : ''));
       if (!rows.length || rows.some(row => row.length !== 10 || row.some(cell => cell.length > 1024))) return fail('No supported attendance rows found.');
       data = rows;
-      title = `${rows.length} visible attendance rows`;
     }
   } else return fail('Open Attendance Report, Profile, or Absent Report in MyAmrita first.');
   if (JSON.stringify(data).length > 256_000) return fail('Report is too large.');
-  if (!window.confirm(`Send ${title} to ${destination}? It stays in that dashboard tab across reloads until cleared or closed. Nothing is uploaded.`)) return;
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
   const target = window.open(`${destination}/#myamrita-sync=${nonce}`, '_blank');
   if (!target) return fail('The browser blocked the dashboard tab.');
+  const reports = combined ? (async () => {
+    const get = async (path: string) => {
+      const response = await fetch(path, { mode: 'same-origin', credentials: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(12000) });
+      if (!response.ok) throw new Error('Report unavailable');
+      return new DOMParser().parseFromString(await response.text(), 'text/html');
+    };
+    // Start both requests before awaiting either. The portal replaces the
+    // global Promise constructor, so use promises returned by async functions.
+    const academicProfile = get('/client/profile').then(doc => profile({ includePrivateContact: false, doc })?.profile).catch(() => null);
+    const recordedAbsences = term && get(`/client/absent-report?academic_term_id=${encodeURIComponent(term.id)}`).then(doc => absences(term!.id, false, doc)?.absences).catch(() => null);
+    const identity = await academicProfile;
+    const missed = await recordedAbsences;
+    return [{ resource, term, data },
+      ...(identity ? [{ resource: 'profile', term: null, data: identity }] : []),
+      ...(missed ? [{ resource: 'absences', term, data: missed }] : [])];
+  })() : null;
   let sent = false;
   const cleanup = () => { window.removeEventListener('message', receive); window.clearTimeout(timer); };
   const receive = (event: MessageEvent) => {
     if (event.origin !== destination || event.source !== target || event.data?.protocol !== protocol || event.data.nonce !== nonce) return;
     if (!sent && event.data.type === 'ready') {
       sent = true;
-      target.postMessage({ protocol, nonce, type: 'report', resource, term, data }, destination);
+      if (reports) void reports.then(items => target.postMessage({ protocol, nonce, type: 'report', resource: 'bundle', data: items }, destination));
+      else target.postMessage({ protocol, nonce, type: 'report', resource, term, data }, destination);
     } else if (sent && (event.data.type === 'accepted' || event.data.type === 'rejected')) {
       cleanup();
     }

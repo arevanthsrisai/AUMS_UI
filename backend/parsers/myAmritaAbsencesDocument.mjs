@@ -1,12 +1,12 @@
-export function readAbsences(term, visibleOnly = false) {
-  if (location.origin !== 'https://students.amrita.edu' || location.pathname !== '/client/absent-report') return null;
-  const select = document.querySelector('select[name="academic_term_id"]');
+export function readAbsences(term, visibleOnly = false, doc = document) {
+  if (doc === document && (location.origin !== 'https://students.amrita.edu' || location.pathname !== '/client/absent-report')) return null;
+  const select = doc.querySelector('select[name="academic_term_id"]');
   const selected = visibleOnly ? select?.selectedOptions[0] : select?.querySelector('option[selected]');
   if (!selected || selected.value !== term) return null;
   const visible = (element) => !visibleOnly || (element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible');
   const text = (cell) => (visible(cell) ? (visibleOnly ? cell.innerText : cell.textContent) : '').replace(/\s+/g, ' ').trim();
   const header = (table) => [...(table.rows[0]?.cells ?? [])].map(cell => text(cell).toLowerCase()).join('|');
-  const table = [...document.querySelectorAll('table')].find(table => visible(table) && header(table) === 'sl no|class name|course|faculty|absent dates');
+  const table = [...doc.querySelectorAll('table')].find(table => visible(table) && header(table) === 'sl no|class name|course|faculty|absent dates');
   if (!table) return null;
   const absences = [];
   const seen = new Set();

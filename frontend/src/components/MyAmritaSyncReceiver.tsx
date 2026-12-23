@@ -68,6 +68,22 @@ function parseReport(resource: unknown, data: unknown, term: unknown, updatedAt:
   throw new Error('Unsupported report');
 }
 
+const savedKey = 'aums-ui:myamrita-saved:1';
+type Entry = { resource: Report['kind']; data: unknown; term: unknown; updatedAt: string };
+function readBundle(): Entry[] {
+  try {
+    const raw = localStorage.getItem(savedKey);
+    if (!raw || raw.length > 900_000) return [];
+    const entries: Entry[] = JSON.parse(raw);
+    if (!Array.isArray(entries) || entries.length > 3) return [];
+    for (const e of entries) {
+      if (!Number.isFinite(Date.parse(e.updatedAt))) return [];
+      parseReport(e.resource, e.data, e.term, e.updatedAt);
+    }
+    return entries;
+  } catch { return []; }
+}
+
 function restore(key: string): Report | null {
   try {
     const raw = sessionStorage.getItem(key);
@@ -81,10 +97,11 @@ function restore(key: string): Report | null {
 export default function MyAmritaSyncReceiver({ nonce }: { nonce: string }) {
   const key = `${MYAMRITA_SYNC_PROTOCOL}:${nonce}`;
   const [report, setReport] = useState<Report | null>(() => restore(key));
+  const [bundle, setBundle] = useState<Report[]>(() => nonce === 'saved' ? readBundle().map(e => parseReport(e.resource, e.data, e.term, e.updatedAt)) : []);
   const [storageWarning, setStorageWarning] = useState(false);
   const [problem, setProblem] = useState('');
   useEffect(() => {
-    if (report) return;
+    if (report || bundle.length || nonce === 'saved') return;
     const portal = window.opener;
     if (!portal) {
       setProblem('This browser did not keep the portal and dashboard tabs connected. Use the clipboard fallback.');
@@ -98,6 +115,37 @@ export default function MyAmritaSyncReceiver({ nonce }: { nonce: string }) {
       try {
         const { resource, data, term } = event.data;
         const updatedAt = new Date().toISOString();
+        if (resource === 'bundle') {
+          if (!Array.isArray(data) || data.length > 3 || JSON.stringify(data).length > 850_000) throw new Error('Invalid bundle');
+          const fresh = new Map<Report['kind'], Entry>();
+          for (const item of data) {
+            try {
+              const parsed = parseReport(item.resource, item.data, item.term, updatedAt);
+              fresh.set(parsed.kind, { resource: parsed.kind, data: parsed.kind === 'profile' ? parsed.fields : parsed.kind === 'absences' ? parsed.absences : item.data, term: item.term, updatedAt });
+            } catch { /* Retain last valid report for a verified matching student. */ }
+          }
+          if (!fresh.size) throw new Error('Empty bundle');
+          const before = readBundle();
+          const roll = (entry?: Entry) => record(entry?.data) ? entry.data.rollNumber : null;
+          const identity = roll(fresh.get('profile'));
+          const previousIdentity = roll(before.find(e => e.resource === 'profile'));
+          const sameStudent = !!identity && identity === previousIdentity;
+          const entries = new Map<Report['kind'], Entry>(sameStudent ? before.map(e => [e.resource, e]) : []);
+          for (const [kind, entry] of fresh) entries.set(kind, entry);
+          if (identity) {
+            try { localStorage.setItem(savedKey, JSON.stringify([...entries.values()])); } catch { setStorageWarning(true); }
+          }
+          const notes: string[] = [];
+          if (fresh.size < 3) notes.push(sameStudent ? 'Some reports could not be read from MyAmrita. Previously saved reports are kept for the ones that failed.' : 'Some reports could not be read from MyAmrita.');
+          if (!identity) notes.push('Your MyAmrita profile could not be read, so this copy is shown only in this tab and was not saved.');
+          if (identity && previousIdentity && !sameStudent) notes.push('Saved reports from a different student were replaced.');
+          if (notes.length) setProblem(notes.join(' '));
+          setBundle([...entries.values()].map(e => parseReport(e.resource, e.data, e.term, e.updatedAt)));
+          post('accepted');
+          window.opener = null;
+          if (identity) history.replaceState(null, '', '/#myamrita-saved');
+          return;
+        }
         const parsed = parseReport(resource, data, term, updatedAt);
         const storedTerm = record(term) && typeof term.id === 'string' && /^\d{1,16}$/.test(term.id) && label(term.name)
           ? { id: term.id, name: term.name } : null;
@@ -118,18 +166,19 @@ export default function MyAmritaSyncReceiver({ nonce }: { nonce: string }) {
     const timer = window.setTimeout(() => { stop(); setProblem('No report arrived. Retry from MyAmrita with the current bookmark. For attendance, you can use the clipboard fallback.'); }, 20_000);
     post('ready');
     return stop;
-  }, [key, nonce, report]);
+  }, [key, nonce, report, bundle.length]);
 
   return <main className="mx-auto min-h-dvh max-w-6xl space-y-4 px-4 py-6 sm:px-8">
     <div className="flex flex-wrap gap-2">
       <a href="/" className="btn-secondary min-h-[44px]">Back to AUMS UI</a>
-      {report && <button type="button" className="btn-secondary min-h-[44px]" onClick={() => {
-        try { sessionStorage.removeItem(key); } catch { setProblem('The browser could not clear storage. Close this tab to discard the report.'); return; }
+      {(report || bundle.length > 0) && <button type="button" className="btn-secondary min-h-[44px]" onClick={() => {
+        try { sessionStorage.removeItem(key); if (bundle.length) localStorage.removeItem(savedKey); } catch { setProblem('The browser could not clear storage. Close this tab to discard the report.'); return; }
         location.replace('/');
       }}>Clear synced report</button>}
     </div>
     {storageWarning && <p role="status">Storage is unavailable; this copy may not survive a reload.</p>}
-    {report && problem && <p role="alert">{problem}</p>}
+    {(report || bundle.length > 0) && problem && <p role="alert">{problem}</p>}
+    {(bundle.length ? bundle : [report]).map((report, index) => <div key={index}>
     {report?.kind === 'attendance' ? <MyAmritaAttendancePage report={report.attendance} synchronized /> : report ?
       <section className="space-y-4">
         <h1 className="font-display text-xl font-bold text-ink">{report.kind === 'profile' ? 'MyAmrita academic profile' : 'MyAmrita recorded absences'}</h1>
@@ -144,6 +193,8 @@ export default function MyAmritaSyncReceiver({ nonce }: { nonce: string }) {
           </section>)}
         </>}
       </section> :
-      <p role={problem ? 'alert' : 'status'} className="text-sm text-ink-soft">{problem || 'Waiting for the report you approved in MyAmrita…'}</p>}
+      <p role={problem ? 'alert' : 'status'} className="text-sm text-ink-soft">{problem || (nonce === 'saved' ? 'No saved MyAmrita dashboard. Run Sync MyAmrita from your Attendance Report.' : 'Waiting for the report from MyAmrita…')}</p>}
+    </div>)}
+    <a href="https://students.amrita.edu/client/class-attendance" className="btn-secondary min-h-[44px]" target="_blank" rel="noopener noreferrer">Open MyAmrita to sync again</a>
   </main>;
 }
