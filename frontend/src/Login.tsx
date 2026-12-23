@@ -47,7 +47,7 @@ export default function Login({ onLogin, error, disabled = false, alternative }:
   }, [loading]);
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-aurora px-4">
+    <div className="relative flex min-h-screen items-center justify-center bg-aurora px-4 py-6 sm:py-10">
       <div className="w-full max-w-sm">
         <div className="glass rounded-xl p-8 shadow-pop sm:p-10">
           {/* Brand */}

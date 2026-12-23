@@ -90,11 +90,12 @@ export function AttendanceCalendar({ visibleEvents, loadingEvents = false, absen
       </div>
       <div className="grid grid-cols-7">
         {monthCells.map((day, i) => {
-          if (day === null) return <div key={`e${i}`} className="min-h-20 border-b border-r border-border/60 sm:min-h-24" />;
+          if (day === null) return <div key={`e${i}`} className="min-h-12 border-b border-r border-border/60 sm:min-h-24" />;
           const iso = `${monthPrefix}${String(day).padStart(2, '0')}`;
           const evs = visibleEvents[iso] || [];
           const isToday = new Date().toDateString() === new Date(viewDate.getFullYear(), viewDate.getMonth(), day).toDateString();
           const isSelected = selectedDate === iso;
+          const dayLabel = formatDateLong(iso);
           return (
             <motion.button
               key={iso}
@@ -103,9 +104,9 @@ export function AttendanceCalendar({ visibleEvents, loadingEvents = false, absen
               animate={{ opacity: 1 }}
               transition={{ delay: day * 0.004 }}
               onClick={() => setSelectedDate(isSelected ? null : iso)}
-              aria-label={absencesOnly && evs.length ? `${formatDateLong(iso)}: ${evs.length} recorded ${evs.length === 1 ? 'absence' : 'absences'}` : formatDateLong(iso)}
+              aria-label={evs.length ? `${dayLabel}: ${evs.length} ${absencesOnly ? (evs.length === 1 ? 'recorded absence' : 'recorded absences') : (evs.length === 1 ? 'class' : 'classes')}` : dayLabel}
               aria-pressed={isSelected}
-              className={`min-h-[100px] border-b border-r border-border/60 p-1.5 text-left transition touch-manipulation ${isSelected ? 'bg-brand-500/10 ring-2 ring-inset ring-brand-400' : 'hover:bg-ink/5 dark:hover:bg-white/5'}`}
+              className={`min-h-12 min-w-0 border-b border-r border-border/60 p-1 sm:min-h-[100px] sm:p-1.5 text-left transition touch-manipulation ${isSelected ? 'bg-brand-500/10 ring-2 ring-inset ring-brand-400' : 'hover:bg-ink/5 dark:hover:bg-white/5'}`}
             >
               <span className={`text-xs font-semibold ${isToday ? 'text-brand-500' : 'text-ink-soft'}`}>{day}</span>
               {evs.length > 0 && (
@@ -122,7 +123,7 @@ export function AttendanceCalendar({ visibleEvents, loadingEvents = false, absen
                   })()}
                 </span>
               )}
-              <div className="mt-1 space-y-0.5">
+              <div className="mt-1 hidden space-y-0.5 sm:block">
                 {evs.slice(0, 3).map((e, idx) => (
                   <div key={idx} className="flex items-center gap-1 rounded bg-ink/5 px-1 py-0.5 dark:bg-white/5">
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[displayStatus(e.status)] || 'bg-slate-400'}`} />

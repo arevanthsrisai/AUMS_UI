@@ -51,8 +51,8 @@ export function MyAmritaCalendarPage() {
         <h2 className="flex items-center gap-2 font-display text-xl font-bold text-ink"><CalendarDays className="h-6 w-6 text-brand-500" /> Attendance Calendar</h2>
         <p className="text-sm text-ink-faint">MyAmrita · Recorded absences only. Blank days do not indicate presence or no classes.</p>
       </div>
-      <div className="flex flex-wrap gap-2">
-        {report && <select value={report.selectedTermId} disabled={busy} onChange={e => void load(e.target.value)} className="input w-auto" aria-label="MyAmrita calendar term">
+      <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+        {report && <select value={report.selectedTermId} disabled={busy} onChange={e => void load(e.target.value)} className="input min-w-0 max-w-full flex-1 sm:w-auto" aria-label="MyAmrita calendar term">
           {report.terms.map(term => <option key={term.id} value={term.id}>{term.name}</option>)}
         </select>}
         <button type="button" className="btn-secondary" disabled={busy} onClick={() => void load(report?.selectedTermId, needsSignIn)}>{needsSignIn ? 'Connect MyAmrita' : 'Refresh'}</button>

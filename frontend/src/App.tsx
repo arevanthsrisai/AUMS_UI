@@ -7,6 +7,7 @@ import { ToastProvider } from './components/ui/Toast';
 import { CourseDetailsModal } from './components/CourseDetailsModal';
 import { SpotlightSearch } from './components/SpotlightSearch';
 import { MyAmritaConnection } from './components/MyAmritaConnection';
+import { MyAmritaSnapshotImport } from './components/MyAmritaSnapshotImport';
 import { Card } from './components/ui/Card';
 import { askConnector, readMyAmritaReport, loadMyAmritaConnection, saveMyAmritaConnection, loadAttendanceSource, saveAttendanceSource,
   type AttendanceSource, type ConnectorStage, type MyAmritaReport } from './lib/myAmrita';
@@ -97,6 +98,7 @@ export default function App() {
   const [sessionId, setSessionId] = useState<string | null>(() => loadSession());
   const [myAmritaConnected, setMyAmritaConnected] = useState(loadMyAmritaConnection);
   const [initialReport, setInitialReport] = useState<MyAmritaReport | null>(null);
+  const [snapshot, setSnapshot] = useState<MyAmritaReport | null>(null);
   const [attendanceSource, setAttendanceSource] = useState(loadAttendanceSource);
   const [addingAums, setAddingAums] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -388,6 +390,15 @@ export default function App() {
     );
   }
 
+  if (snapshot) return <MotionConfig reducedMotion="user">
+    <main className="min-h-screen bg-aurora px-3 py-4 sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-4">
+        <button type="button" className="btn-secondary min-h-[44px]" onClick={() => setSnapshot(null)}>Close saved snapshot</button>
+        <Suspense fallback={<PageFallback />}><LazyMyAmritaAttendance initial={snapshot} snapshot /></Suspense>
+      </div>
+    </main>
+  </MotionConfig>;
+
   const myConnection = <MyAmritaConnection connected={!!myAmritaConnected} connect={connectMyAmrita} disconnect={disconnectMyAmrita} />;
   if ((!sessionId && !myAmritaConnected) || addingAums) {
     return (
@@ -398,7 +409,8 @@ export default function App() {
           disabled={loading}
           alternative={addingAums
             ? <button type="button" className="btn-secondary w-full" onClick={() => { setAddingAums(false); setError(null); }}>Back to MyAmrita</button>
-            : <>{myConnection}<p className="mt-3 text-xs text-ink-faint">To use both portals, connect either one first, then add the other in Settings.</p></>}
+            : <>{myConnection}<p className="mt-3 text-xs text-ink-faint">To use both portals, connect either one first, then add the other in Settings.</p>
+              <div className="mt-4 border-t border-border pt-4"><MyAmritaSnapshotImport onOpen={setSnapshot} /></div></>}
         />
       </MotionConfig>
     );
@@ -469,6 +481,7 @@ export default function App() {
             {myConnection}
           </Card>
           {myAmritaConnected && <LazyMyAmritaProfile aumsRoll={sessionId ? profile?.rollNumber : undefined} />}
+          <Card><MyAmritaSnapshotImport onOpen={setSnapshot} /></Card>
           <LazySettingsPage onLogout={handleLogout} aumsConnected={!!sessionId} profile={sessionId ? profile : null} />
         </div>}
         </Suspense>

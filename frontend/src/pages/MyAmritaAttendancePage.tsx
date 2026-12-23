@@ -4,7 +4,7 @@ import { ProgressRing } from '../components/ui/ProgressRing';
 import { Badge } from '../components/ui/Badge';
 import { readMyAmritaAbsences, readMyAmritaReport, type ConnectorStage, type MyAmritaAbsence, type MyAmritaReport } from '../lib/myAmrita';
 
-export function MyAmritaAttendancePage({ initial }: { initial: MyAmritaReport | null }) {
+export function MyAmritaAttendancePage({ initial, snapshot = false }: { initial: MyAmritaReport | null; snapshot?: boolean }) {
   const [report, setReport] = useState<MyAmritaReport | null>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -12,6 +12,7 @@ export function MyAmritaAttendancePage({ initial }: { initial: MyAmritaReport | 
   const [stage, setStage] = useState<ConnectorStage>('checking');
   const [absenceReport, setAbsenceReport] = useState<{ term: string; entries: MyAmritaAbsence[] }>();
   const [absenceError, setAbsenceError] = useState('');
+  const [exportError, setExportError] = useState('');
   const [loadingAbsences, setLoadingAbsences] = useState(false);
   const absenceController = useRef<AbortController | null>(null);
   const latest = useRef(0);
@@ -41,9 +42,9 @@ export function MyAmritaAttendancePage({ initial }: { initial: MyAmritaReport | 
     }
   }, []);
   useEffect(() => {
-    if (!initial || Date.now() - Date.parse(initial.updatedAt) > 5_000) void load();
+    if (!snapshot && (!initial || Date.now() - Date.parse(initial.updatedAt) > 5_000)) void load();
     return () => { latest.current++; controller.current?.abort(); absenceController.current?.abort(); };
-  }, [initial, load]);
+  }, [initial, load, snapshot]);
 
   const loadAbsences = async (term: string) => {
     const cancel = new AbortController();
@@ -62,19 +63,27 @@ export function MyAmritaAttendancePage({ initial }: { initial: MyAmritaReport | 
     <Card className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="font-display text-xl font-bold text-ink">MyAmrita attendance</h2>
-          <p className="text-sm text-ink-faint">{report ? `Last successful update: ${new Date(report.updatedAt).toLocaleString()}` : 'Source: official Student Portal'}</p>
+          <p className="text-sm text-ink-faint">{report ? `${snapshot ? 'Saved snapshot · Recorded' : 'Last successful update'}: ${new Date(report.updatedAt).toLocaleString()}` : 'Source: official Student Portal'}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {report && <select className="input w-auto" aria-label="MyAmrita academic term" disabled={busy || loadingAbsences} value={report.selectedTermId} onChange={e => void load(e.target.value)}>
+        {snapshot ? <p className="text-sm font-medium text-ink-soft">{report?.terms[0]?.name} · Not live</p> : <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          {report && <select className="input min-w-0 max-w-full flex-1 sm:w-auto" aria-label="MyAmrita academic term" disabled={busy || loadingAbsences} value={report.selectedTermId} onChange={e => void load(e.target.value)}>
             {report.terms.map(term => <option key={term.id} value={term.id}>{term.name}</option>)}
           </select>}
-          <button type="button" className="btn-secondary" disabled={busy || loadingAbsences} onClick={() => void load(report?.selectedTermId, code === 'SIGN_IN_REQUIRED')}>
+          <button type="button" className="btn-secondary min-h-[44px]" disabled={busy || loadingAbsences} onClick={() => void load(report?.selectedTermId, code === 'SIGN_IN_REQUIRED')}>
             {busy ? 'Loading…' : code === 'SIGN_IN_REQUIRED' ? 'Connect MyAmrita' : 'Refresh'}
           </button>
-        </div>
+        </div>}
       </div>
-      <p className="text-xs text-ink-faint">Percentages come directly from MyAmrita. The absent report lists absences only, not daily presence or leave credits.</p>
-      {report && <button type="button" className="btn-secondary text-sm" disabled={busy || loadingAbsences} onClick={() => void loadAbsences(report.selectedTermId)}>{loadingAbsences ? 'Reading absent report…' : 'Load absence dates'}</button>}
+      <p className="text-xs text-ink-faint">{snapshot ? 'This copy does not refresh. Open a newer snapshot to see updated attendance.' : 'Percentages come directly from MyAmrita. The absent report lists absences only, not daily presence or leave credits.'}</p>
+      {report && !snapshot && <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-secondary min-h-[44px] text-sm" disabled={busy || loadingAbsences} onClick={() => void loadAbsences(report.selectedTermId)}>{loadingAbsences ? 'Reading absent report…' : 'Load absence dates'}</button>
+        <button type="button" className="btn-secondary min-h-[44px] text-sm" disabled={busy} onClick={async () => {
+          setExportError('');
+          try { (await import('../lib/myAmritaSnapshot')).downloadAttendanceSnapshot(report); }
+          catch { setExportError('Could not save this attendance snapshot. Refresh the report and try again.'); }
+        }}>Save attendance snapshot</button>
+      </div>}
+      {exportError && <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">{exportError}</p>}
       {absenceError && <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">{absenceError}</p>}
       {busy && stage !== 'checking' && <p role="status" className="text-sm text-ink-soft">{stage === 'sign-in' ? 'Complete official MyAmrita sign-in in the other tab.' : 'Allow attendance sharing in the connector tab.'}</p>}
       {error && <div role="alert" className="text-sm text-rose-600 dark:text-rose-400">{error}</div>}

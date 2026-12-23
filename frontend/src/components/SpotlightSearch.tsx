@@ -294,7 +294,7 @@ export function SpotlightSearch({ open, onClose, sessionId, profile, gpaSummary,
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/40 p-4 pt-[12vh] backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/40 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-4 sm:pt-[12dvh] backdrop-blur-sm" onClick={onClose}>
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -319,7 +319,7 @@ export function SpotlightSearch({ open, onClose, sessionId, profile, gpaSummary,
           <kbd className="shrink-0 rounded border border-border px-1.5 py-0.5 text-[10px] font-medium text-ink-faint">ESC</kbd>
         </div>
 
-        <div ref={listRef} className="max-h-[50vh] overflow-y-auto p-2">
+        <div ref={listRef} className="max-h-[55dvh] overflow-y-auto overscroll-contain p-2">
           {grouped.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <Search className="h-8 w-8 text-ink-faint" />

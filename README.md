@@ -39,6 +39,16 @@ to switch between AUMS and MyAmrita. Blank days in the MyAmrita calendar do not
 imply presence or no classes; no leave credits or class duration are inferred.
 AUMS features remain available when AUMS is connected.
 
+On phones or tablets without a compatible connector, use the official MyAmrita
+portal for live access. To view a read-only copy in AUMS UI, select **Save
+attendance snapshot** on the desktop, privately transfer the file to your own
+device, and select **Open attendance snapshot** on the sign-in page or in
+Settings. It is a timestamped snapshot of the selected term, not a live sync.
+The file contains course attendance but no profile, passwords or session
+credentials. Keep it private. AUMS UI opens it locally, does not upload it, and
+does not keep an imported copy after the view closes. Automatic cross-device
+sync and mobile extension distribution are not available.
+
 ### Release for Chrome Web Store and Microsoft Edge Add-ons
 
 1. Verify the actual public dashboard origin you control. Build a store ZIP

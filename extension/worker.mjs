@@ -91,7 +91,7 @@ async function probe(job) {
   const route = job.resource === 'profile' ? PROFILE_PATH : job.resource === 'absences' ? ABSENCES_PATH : ATTENDANCE_PATH;
   const attendance = new URL(route, PORTAL);
   if (job.term !== undefined) attendance.searchParams.set('academic_term_id', job.term);
-  const tab = await chrome.tabs.create({ active: false, url: 'about:blank', openerTabId: job.owner });
+  const tab = await chrome.tabs.create({ active: false, url: 'about:blank', windowId: job.windowId, openerTabId: job.owner });
   job = { ...job, tabId: tab.id, phase: 'probe', started: Date.now(), expires: Date.now() + 25_000 };
   await setJob(job);
   await chrome.tabs.update(tab.id, { url: attendance.href });
@@ -210,10 +210,10 @@ async function handle(message, sender) {
     if (isOwned(job, sender, origin) && job.resource === action && job.term === message.term) return pending(job.phase === 'auth' ? 'sign-in' : job.phase === 'consent' ? 'consent' : 'checking');
     return failure('BUSY', 'MyAmrita is connecting in another tab. Finish there and retry.');
   }
-  const next = { owner: sender.tab.id, origin, interactive: action === 'connect', resource: action, term: message.term };
+  const next = { owner: sender.tab.id, windowId: sender.tab.windowId, origin, interactive: action === 'connect', resource: action, term: message.term };
   if (!consent || (action === 'profile' && profileOrigin !== origin)) {
     if (!next.interactive && !(action === 'profile' && consent)) return failure('SIGN_IN_REQUIRED', 'Select Connect MyAmrita to allow attendance sharing.');
-    const tab = await chrome.tabs.create({ url: CONSENT_URL, active: true, openerTabId: next.owner });
+    const tab = await chrome.tabs.create({ url: CONSENT_URL, active: true, windowId: next.windowId, openerTabId: next.owner });
     await setJob({ ...next, tabId: tab.id, phase: 'consent', expires: Date.now() + 7 * 60_000 });
     return pending('consent');
   }
