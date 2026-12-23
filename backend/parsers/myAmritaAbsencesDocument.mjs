@@ -1,14 +1,17 @@
-export function readAbsences(term) {
+export function readAbsences(term, visibleOnly = false) {
   if (location.origin !== 'https://students.amrita.edu' || location.pathname !== '/client/absent-report') return null;
-  const selected = document.querySelector('select[name="academic_term_id"] option[selected]');
+  const select = document.querySelector('select[name="academic_term_id"]');
+  const selected = visibleOnly ? select?.selectedOptions[0] : select?.querySelector('option[selected]');
   if (!selected || selected.value !== term) return null;
-  const text = (cell) => cell.textContent.replace(/\s+/g, ' ').trim();
+  const visible = (element) => !visibleOnly || (element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible');
+  const text = (cell) => (visible(cell) ? (visibleOnly ? cell.innerText : cell.textContent) : '').replace(/\s+/g, ' ').trim();
   const header = (table) => [...(table.rows[0]?.cells ?? [])].map(cell => text(cell).toLowerCase()).join('|');
-  const table = [...document.querySelectorAll('table')].find(table => header(table) === 'sl no|class name|course|faculty|absent dates');
+  const table = [...document.querySelectorAll('table')].find(table => visible(table) && header(table) === 'sl no|class name|course|faculty|absent dates');
   if (!table) return null;
   const absences = [];
   const seen = new Set();
   for (const row of [...table.rows].slice(1)) {
+    if (!visible(row)) continue;
     const cells = [...row.cells];
     if (table.rows.length === 2 && cells.length === 1 && cells[0].colSpan === 5 && /^no (?:absence |attendance )?(?:records?|data)(?: found| available)?[.!]?$/i.test(text(cells[0]))) continue;
     if (cells.length !== 5) return null;
@@ -20,6 +23,7 @@ export function readAbsences(term) {
     if (entries) {
       if (header(entries) !== 'sl no|date|period') return null;
       for (const item of [...entries.rows].slice(1)) {
+        if (!visible(item)) continue;
         const [_, dateCell, periodCell] = [...item.cells];
         if (!dateCell || !periodCell) return null;
         const date = text(dateCell);

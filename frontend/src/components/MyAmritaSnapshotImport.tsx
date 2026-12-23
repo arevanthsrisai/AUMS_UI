@@ -18,17 +18,17 @@ export function MyAmritaSnapshotImport({ onOpen }: { onOpen: (report: MyAmritaRe
       <button type="button" className="btn-secondary min-h-[44px]" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Opening…' : 'Open saved report'}</button>
     </div>
     {bookmarklet && <details className="space-y-2 text-sm text-ink-soft">
-      <summary className="cursor-pointer py-2 font-medium">Set up direct attendance sync (beta)</summary>
-      <p>On desktop, show the bookmarks bar and drag the link below onto it. On mobile, save a bookmark and replace its address with the setup link. Name it <strong>Sync MyAmrita attendance</strong>. Mobile support varies by browser.</p>
+      <summary className="cursor-pointer py-2 font-medium">Set up direct MyAmrita sync (beta)</summary>
+      <p>Desktop: drag the link below to the bookmarks bar. Mobile: copy the setup link, then edit a saved bookmark and paste it as the address. Replace any earlier beta bookmark. Mobile compatibility is not yet verified.</p>
       <div className="flex flex-wrap gap-2">
-        <a className="btn-secondary min-h-[44px]" draggable="true" ref={link => { link?.setAttribute('href', bookmarklet); }} onClick={event => event.preventDefault()}>Sync MyAmrita attendance</a>
+        <a className="btn-secondary min-h-[44px]" draggable="true" ref={link => { link?.setAttribute('href', bookmarklet); }} onClick={event => event.preventDefault()}>Sync MyAmrita</a>
         <button className="btn-secondary min-h-[44px]" type="button" onClick={async () => {
           try { await navigator.clipboard.writeText(bookmarklet); setSetupStatus('Setup link copied. Paste it into the bookmark address.'); }
           catch { setSetupStatus('Could not copy the setup link. Try dragging the link on desktop.'); }
         }}>Copy setup link</button>
       </div>
       {setupStatus && <p role="status">{setupStatus}</p>}
-      <p>On the official Attendance Report, choose a term, run the saved bookmark, and confirm the destination <strong>{location.origin}</strong>. The report opens in a new dashboard tab without uploading it. If the browser blocks the transfer, use paste or a saved report below.</p>
+      <p>Open Attendance Report, Profile, or Absent Report on MyAmrita, run the bookmark, and approve <strong>{location.origin}</strong>. Only the report you approve is transferred. It survives reloads in the receiving tab until you clear it or close the tab. No uploads. For attendance, the clipboard and file imports below remain available.</p>
     </details>}
     <label className="block space-y-2 text-sm text-ink-soft">
       <span className="block font-medium">Paste attendance table</span>

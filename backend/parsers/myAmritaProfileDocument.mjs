@@ -1,17 +1,20 @@
 // Runs only in the official profile document. Return an explicit academic and
 // contact allowlist, not page HTML, government identifiers, or relatives' data.
-export async function readProfile() {
-  if (location.origin !== 'https://students.amrita.edu' || location.pathname !== '/client/profile') return null;
+export function readProfileIdentity({ visibleOnly = false, includePrivateContact = true } = {}) {
   const clean = (value) => value.replace(/\s+/g, ' ').trim();
+  const visible = (element) => !visibleOnly || (element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible');
+  const valueOf = (element) => clean(visibleOnly ? element.innerText : element.textContent);
   const tables = [...document.querySelectorAll('table')];
   const extract = (table, schema) => {
     const out = {};
     for (const row of table.rows) {
+      if (!visible(row)) continue;
       const cells = [...row.cells];
       for (let index = 0; index + 1 < cells.length; index += 2) {
-        const label = clean(cells[index].textContent).replace(/:$/, '').toLowerCase();
+        if (!visible(cells[index]) || !visible(cells[index + 1])) continue;
+        const label = valueOf(cells[index]).replace(/:$/, '').toLowerCase();
         const key = schema.get(label);
-        const value = clean(cells[index + 1].textContent);
+        const value = valueOf(cells[index + 1]);
         if (key && value && value.length <= 250 && !out[key]) out[key] = value;
       }
     }
@@ -19,9 +22,14 @@ export async function readProfile() {
   };
   const academic = new Map(Object.entries({ name: 'name', 'roll number': 'rollNumber', program: 'programme',
     specialization: 'specialization', batch: 'batch', campus: 'campus', school: 'school', allotment: 'allotment',
-    'application no': 'applicationNumber', 'mobile number': 'phone', email: 'email' }));
-  const identity = tables.slice(0, 12).map(table => ({ table, profile: extract(table, academic) })).find(({ profile }) =>
+    ...(includePrivateContact ? { 'application no': 'applicationNumber', 'mobile number': 'phone', email: 'email' } : {}) }));
+  return tables.slice(0, 12).filter(visible).map(table => ({ table, profile: extract(table, academic) })).find(({ profile }) =>
     profile.name && profile.rollNumber && profile.programme && profile.campus);
+}
+
+export async function readProfile() {
+  if (location.origin !== 'https://students.amrita.edu' || location.pathname !== '/client/profile') return null;
+  const identity = readProfileIdentity();
   if (!identity) return null;
   const { profile } = identity;
   const src = identity.table.parentElement?.parentElement?.querySelector('img')?.getAttribute('src');

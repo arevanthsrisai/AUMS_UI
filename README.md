@@ -22,16 +22,19 @@ the university site. That site keeps and expires its own browser session. AUMS
 UI does not request Microsoft credentials, receive university session cookies,
 or claim to be signed into MyAmrita.
 
-**Direct attendance sync (beta):** In AUMS UI, open **Set up direct attendance
-sync** and save its link as a bookmark. While viewing your chosen term in the
-official Attendance Report, run the bookmark and approve the dashboard origin
-shown in the prompt. A new AUMS UI tab displays the report and its last
-successful sync time. This transfers only visible attendance rows and the
-selected term between browser tabs. Nothing is uploaded, and there is no
-background refresh. The result stays in the receiving tab until it is closed
-or reloaded; use **Save attendance snapshot** if you want a portable copy.
-The browser must allow the new tab and keep it linked to the portal tab. If
-it does not, use one of the offline options below.
+**Direct MyAmrita sync (beta):** In AUMS UI, open **Set up direct MyAmrita
+sync**. On desktop, drag the link to the bookmarks bar; the **Copy setup
+link** button is available for editing a bookmark address. Replace earlier
+beta bookmarks. Run the bookmark on the official Attendance Report, Profile,
+or Absent Report and approve the dashboard origin shown in the prompt.
+Attendance and absences use the selected term. Profile is limited to academic
+fields, including name and roll number; it excludes contact details and photos.
+No report is fetched in the background or uploaded. The receiving tab shows
+the last successful sync time and restores the report on reload using local
+tab-scoped storage. Use **Clear synced report** on a shared device. This is
+not a cross-device or permanent cache. The browser must allow the new tab and
+keep it linked to the portal tab; mobile bookmarklet execution is not verified.
+For attendance, the offline import options below remain available.
 
 **Copy and paste:** Choose a term in the official Attendance Report, copy the
 table including its column headings, and paste it in **Paste attendance table**
