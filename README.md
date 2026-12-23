@@ -33,7 +33,10 @@ consent prompt. Profile data stays in the browser; the connector does not read
 government identifiers or relatives' information. If both profiles are loaded,
 the dashboard checks whether the roll numbers match and keeps the records
 separate. **Load absence dates** retrieves published absent periods for the
-selected term. No presence records or leave credits are inferred.
+selected term. The **Calendar** can show the same recorded absences by day.
+With both portals connected, use the calendar's **Attendance source** selector
+to switch between AUMS and MyAmrita. Blank days in the MyAmrita calendar do not
+imply presence or no classes; no leave credits or class duration are inferred.
 AUMS features remain available when AUMS is connected.
 
 ### Release for Chrome Web Store and Microsoft Edge Add-ons

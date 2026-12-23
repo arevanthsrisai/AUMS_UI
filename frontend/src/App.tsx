@@ -24,6 +24,7 @@ const LazyCalendarPage = lazy(() => import('./pages/CalendarPage').then((m) => (
 const LazySettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 const LazyMyAmritaAttendance = lazy(() => import('./pages/MyAmritaAttendancePage').then((m) => ({ default: m.MyAmritaAttendancePage })));
+const LazyMyAmritaCalendar = lazy(() => import('./pages/MyAmritaCalendarPage').then((m) => ({ default: m.MyAmritaCalendarPage })));
 const LazyMyAmritaProfile = lazy(() => import('./components/MyAmritaProfileCard').then((m) => ({ default: m.MyAmritaProfileCard })));
 
 function PageFallback() {
@@ -403,7 +404,7 @@ export default function App() {
     );
   }
 
-  const visiblePage = sessionId || active === 'settings' ? active : 'attendance';
+  const visiblePage = sessionId || active === 'settings' || active === 'calendar' ? active : 'attendance';
   const showMyAmrita = !!myAmritaConnected && (!sessionId || attendanceSource === 'myamrita');
   return (
     <MotionConfig reducedMotion="user">
@@ -411,11 +412,11 @@ export default function App() {
       <AppShell
         active={visiblePage}
         title=""
-        profile={visiblePage === 'attendance' && showMyAmrita ? undefined : profile ?? undefined}
+        profile={(visiblePage === 'attendance' || visiblePage === 'calendar') && showMyAmrita ? undefined : profile ?? undefined}
         onNavigate={handleNavigate}
         onLogout={handleLogout}
         onSearchOpen={sessionId ? () => setSearchOpen(true) : undefined}
-        features={sessionId ? undefined : ['attendance', 'settings']}
+        features={sessionId ? undefined : ['attendance', 'calendar', 'settings']}
       >
         <Suspense fallback={<PageFallback />}>
         {visiblePage === 'dashboard' && sessionId && (
@@ -428,8 +429,7 @@ export default function App() {
             onNavigate={setActive}
           />
         )}
-        {visiblePage === 'attendance' && <>
-          {sessionId && myAmritaConnected && <label className="mb-4 flex items-center gap-3 text-sm font-medium text-ink-soft">
+        {(visiblePage === 'attendance' || visiblePage === 'calendar') && sessionId && myAmritaConnected && <label className="mb-4 flex items-center gap-3 text-sm font-medium text-ink-soft">
             Attendance source
             <select className="input w-auto" value={attendanceSource} onChange={event => {
               const source = event.target.value as AttendanceSource;
@@ -439,10 +439,9 @@ export default function App() {
               <option value="myamrita">MyAmrita</option><option value="aums">AUMS</option>
             </select>
           </label>}
-          {showMyAmrita && myAmritaConnected
+        {visiblePage === 'attendance' && (showMyAmrita && myAmritaConnected
             ? <LazyMyAmritaAttendance initial={initialReport} />
-            : sessionId && <LazyAttendancePage sessionId={sessionId} onOpenSubject={handleOpenSubject} preferredSemester={currentSemester ?? undefined} />}
-        </>}
+            : sessionId && <LazyAttendancePage sessionId={sessionId} onOpenSubject={handleOpenSubject} preferredSemester={currentSemester ?? undefined} />)}
         {visiblePage === 'gpa' && sessionId && (
           <LazyGpaPage
             sessionId={sessionId}
@@ -450,7 +449,9 @@ export default function App() {
             currentSemester={currentSemester ?? undefined}
           />
         )}
-        {visiblePage === 'calendar' && sessionId && <LazyCalendarPage sessionId={sessionId} preferredSemester={currentSemester ?? undefined} />}
+        {visiblePage === 'calendar' && (showMyAmrita
+          ? <LazyMyAmritaCalendar />
+          : sessionId && <LazyCalendarPage sessionId={sessionId} preferredSemester={currentSemester ?? undefined} />)}
         {visiblePage === 'marks' && sessionId && (
           <LazyMarksPage
             sessionId={sessionId}
