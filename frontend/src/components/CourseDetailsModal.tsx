@@ -189,7 +189,7 @@ export function CourseDetailsModal({ sessionId, semesterId, subject, onClose, on
         exit={{ opacity: 0, scale: 0.95, y: 20 }}
         transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-[92vw] sm:max-w-3xl flex-col overflow-hidden rounded-3xl border border-border bg-surface-raised shadow-2xl"
+        className="flex max-h-[calc(100dvh-1.5rem)] w-full min-w-0 sm:max-h-[90dvh] sm:max-w-3xl flex-col overflow-hidden rounded-3xl border border-border bg-surface-raised shadow-2xl"
       >
         {/* Header */}
         <div className="border-b border-border px-6 py-5">
@@ -207,7 +207,7 @@ export function CourseDetailsModal({ sessionId, semesterId, subject, onClose, on
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="min-h-0 flex-1 overscroll-contain overflow-y-auto p-3 sm:p-6">
           {loading && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

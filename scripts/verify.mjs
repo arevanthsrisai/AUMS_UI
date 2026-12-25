@@ -101,7 +101,7 @@ function listSourceFiles(dir) {
 run(
   'backend tests (unit + HTTP contract + deployment)',
   process.execPath,
-  ['--test', 'tests/test_optimizations.mjs', 'tests/test_http_client.mjs', 'tests/test_deployment.mjs'],
+  ['--test', 'tests/test_optimizations.mjs', 'tests/test_http_client.mjs', 'tests/test_deployment.mjs', 'tests/test_myamrita_attendance.mjs', 'tests/test_myamrita_reports.mjs', 'tests/test_myamrita_session.mjs'],
   path.join(root, 'backend')
 );
 

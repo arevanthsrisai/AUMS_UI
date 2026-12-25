@@ -1,11 +1,24 @@
 ﻿import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useCurrentSemester } from './hooks/useCurrentSemester';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
-import Login from './Login';
 import { AppShell } from './components/layout/AppShell';
 import { ToastProvider } from './components/ui/Toast';
 import { CourseDetailsModal } from './components/CourseDetailsModal';
 import { SpotlightSearch } from './components/SpotlightSearch';
+import { ProviderLogin } from './components/ProviderLogin';
+import { ProviderSwitcherCard } from './components/ProviderSwitcherCard';
+import {
+  clearMyAmritaToken,
+  disconnectMyAmritaSession,
+  getMyAmritaSession,
+  loadActiveProvider,
+  loadMyAmritaToken,
+  refreshMyAmritaSession,
+  saveActiveProvider,
+  saveMyAmritaToken,
+  type MyAmritaConnectionData,
+  type ProviderId,
+} from './lib/myAmritaApi';
 
 // Route-level code splitting: only the active page's chunk (and its heavy
 // vendor deps — recharts, d3) is downloaded, in parallel with the initial
@@ -18,6 +31,9 @@ const LazyGpaPage = lazy(() => import('./pages/GpaPage').then((m) => ({ default:
 const LazyMarksPage = lazy(() => import('./pages/MarksPage').then((m) => ({ default: m.MarksPage })));
 const LazyCalendarPage = lazy(() => import('./pages/CalendarPage').then((m) => ({ default: m.CalendarPage })));
 const LazySettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+
+const LazyMyAmritaDashboardPage = lazy(() => import('./pages/MyAmritaDashboardPage').then((m) => ({ default: m.MyAmritaDashboardPage })));
+const LazyMyAmritaSettingsPage = lazy(() => import('./pages/MyAmritaSettingsPage').then((m) => ({ default: m.MyAmritaSettingsPage })));
 
 function PageFallback() {
   return (
@@ -90,6 +106,29 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState<boolean>(() => !!loadSession());
+  const [activeProvider, setActiveProvider] = useState<ProviderId | null>(() => {
+    const stored = loadActiveProvider();
+    const hasAums = !!loadSession();
+    const hasMyAmrita = !!loadMyAmritaToken();
+    if (stored === 'myamrita' && hasMyAmrita) return 'myamrita';
+    if (stored === 'aums' && hasAums) return 'aums';
+    if (hasAums) return 'aums';
+    if (hasMyAmrita) return 'myamrita';
+    return null;
+  });
+  const [myAmritaToken, setMyAmritaToken] = useState<string | null>(() => loadMyAmritaToken());
+  const [myAmritaData, setMyAmritaData] = useState<MyAmritaConnectionData | null>(null);
+  const [myAmritaRestoring, setMyAmritaRestoring] = useState<boolean>(() => !!loadMyAmritaToken());
+  const [myAmritaRestoreError, setMyAmritaRestoreError] = useState<string | null>(null);
+  const [myAmritaRefreshing, setMyAmritaRefreshing] = useState(false);
+  const [myAmritaError, setMyAmritaError] = useState<string | null>(null);
+  const myAmritaRestoreRef = useRef(false);
+  const myAmritaRefreshRef = useRef(false);
+  const autoRefreshKeyRef = useRef('');
+  const activeProviderRef = useRef<ProviderId | null>(activeProvider);
+  const myAmritaDataRef = useRef<MyAmritaConnectionData | null>(null);
+  useEffect(() => { activeProviderRef.current = activeProvider; }, [activeProvider]);
+  useEffect(() => { myAmritaDataRef.current = myAmritaData; }, [myAmritaData]);
   const [active, setActive] = useState<NavKey>(() => {
     const ui = loadUiState();
     const v = ui?.active;
@@ -104,7 +143,6 @@ export default function App() {
   const [openSubject, setOpenSubject] = useState<{ subject: AttendanceSubject; semesterId: string } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
-
   const handleLogin = async (username: string, password: string) => {
     setError(null);
     setLoading(true);
@@ -120,6 +158,9 @@ export default function App() {
         setSessionId(data.sessionId);
         setActive('dashboard');
         setRestoring(false);
+        setError(null);
+        setActiveProvider('aums');
+        saveActiveProvider('aums');
       } else {
         // Use code for deterministic error display
         if (isTimeout(data.code)) {
@@ -162,6 +203,14 @@ export default function App() {
     setError(null);
     setRestoring(false);
     setRestoreError(null);
+    if (myAmritaData) {
+      setActiveProvider('myamrita');
+      saveActiveProvider('myamrita');
+      setActive('dashboard');
+    } else {
+      setActiveProvider(null);
+      saveActiveProvider(null);
+    }
   };
 
   const handleSessionExpired = useCallback(() => {
@@ -174,7 +223,156 @@ export default function App() {
     setOpenSubject(null);
     setError('Your session expired. Please sign in again.');
     setRestoring(false);
+    if (myAmritaData) {
+      setActiveProvider('myamrita');
+      saveActiveProvider('myamrita');
+      setActive('dashboard');
+    } else {
+      setActiveProvider(null);
+      saveActiveProvider(null);
+    }
+  }, [myAmritaData]);
+
+  const reportErrorSummary = (data: MyAmritaConnectionData): string | null => {
+    const messages = Array.from(new Set(Object.values(data.reportErrors || {}).filter((v): v is string => !!v)));
+    return messages.length ? messages.join(' ') : null;
+  };
+
+  const restoreMyAmrita = useCallback(async (tokenOverride?: string): Promise<boolean> => {
+    const token = tokenOverride || loadMyAmritaToken();
+    if (!token) {
+      setMyAmritaRestoring(false);
+      return false;
+    }
+    if (myAmritaRestoreRef.current) return false;
+    myAmritaRestoreRef.current = true;
+    setMyAmritaRestoring(true);
+    setMyAmritaRestoreError(null);
+    let failure: string | null = null;
+    try {
+      const res = await getMyAmritaSession(token);
+      if (res.ok && res.data) {
+        setMyAmritaToken(token);
+        setMyAmritaData(res.data);
+        setMyAmritaRestoreError(null);
+        return true;
+      }
+      if (res.status === 404 || res.status === 401) {
+        clearMyAmritaToken();
+        setMyAmritaToken(null);
+        setMyAmritaData(null);
+      } else {
+        failure = res.error || 'Unable to restore your saved MyAmrita connection. Please try again.';
+        setMyAmritaRestoreError(failure);
+      }
+    } catch {
+      failure = 'Unable to reach the server to restore your MyAmrita connection.';
+      setMyAmritaRestoreError(failure);
+    } finally {
+      myAmritaRestoreRef.current = false;
+      setMyAmritaRestoring(false);
+    }
+    if (failure && activeProviderRef.current === 'myamrita') {
+      const fallback: ProviderId | null = loadSession() ? 'aums' : null;
+      setActiveProvider(fallback);
+      saveActiveProvider(fallback);
+    }
+    return false;
   }, []);
+
+  const refreshMyAmrita = useCallback(async (term?: string) => {
+    const token = myAmritaToken || loadMyAmritaToken();
+    if (!token || myAmritaRefreshRef.current) return;
+    myAmritaRefreshRef.current = true;
+    setMyAmritaRefreshing(true);
+    setMyAmritaError(null);
+    try {
+      const res = await refreshMyAmritaSession(token, term);
+      if (res.ok && res.data) {
+        setMyAmritaToken(token);
+        setMyAmritaData(res.data);
+        setMyAmritaError(res.data.needsReconnect ? null : reportErrorSummary(res.data));
+      } else if (res.status === 404 || res.status === 401) {
+        clearMyAmritaToken();
+        setMyAmritaToken(null);
+        setMyAmritaError(null);
+        setMyAmritaData(prev => (prev ? { ...prev, needsReconnect: true } : prev));
+      } else {
+        setMyAmritaError(res.error || 'Could not refresh MyAmrita. Showing your last saved reports.');
+      }
+    } catch (err: any) {
+      setMyAmritaError(err?.name === 'AbortError'
+        ? 'Refreshing took too long. Showing your last saved reports.'
+        : 'Could not reach the server to refresh MyAmrita. Showing your last saved reports.');
+    } finally {
+      myAmritaRefreshRef.current = false;
+      setMyAmritaRefreshing(false);
+    }
+  }, [myAmritaToken]);
+
+  const handleMyAmritaConnected = useCallback((data: MyAmritaConnectionData, token: string, remember = data.remember !== false) => {
+    const persist = remember !== false;
+    saveMyAmritaToken(token, persist);
+    setMyAmritaData({ ...data, remember: persist });
+    setMyAmritaToken(token);
+    setMyAmritaError(null);
+    setMyAmritaRestoreError(null);
+    autoRefreshKeyRef.current = token;
+    setActiveProvider('myamrita');
+    saveActiveProvider('myamrita');
+    setActive('dashboard');
+  }, []);
+
+  const handleMyAmritaDisconnect = useCallback(async () => {
+    const token = myAmritaToken || loadMyAmritaToken();
+    clearMyAmritaToken();
+    setMyAmritaToken(null);
+    setMyAmritaData(null);
+    setMyAmritaError(null);
+    setMyAmritaRestoreError(null);
+    autoRefreshKeyRef.current = '';
+    if (token) await disconnectMyAmritaSession(token).catch(() => {});
+    const fallback: ProviderId | null = sessionId ? 'aums' : null;
+    setActiveProvider(fallback);
+    saveActiveProvider(fallback);
+    if (fallback === 'aums') setActive('dashboard');
+  }, [myAmritaToken, sessionId]);
+
+  const handleSwitchToAums = () => {
+    setActiveProvider('aums');
+    setActive('dashboard');
+    if (sessionId) saveActiveProvider('aums');
+  };
+
+  const handleSwitchToMyAmrita = () => {
+    if (myAmritaData) {
+      setActiveProvider('myamrita');
+      saveActiveProvider('myamrita');
+      setActive('dashboard');
+      return;
+    }
+    setActiveProvider('myamrita');
+    const token = loadMyAmritaToken();
+    if (token && !myAmritaRestoreRef.current) restoreMyAmrita(token);
+  };
+
+  useEffect(() => {
+    const token = loadMyAmritaToken();
+    if (!token) {
+      setMyAmritaRestoring(false);
+      return;
+    }
+    restoreMyAmrita(token);
+  }, [restoreMyAmrita]);
+
+  useEffect(() => {
+    if (activeProvider !== 'myamrita' || !myAmritaData || !myAmritaToken) return;
+    if (myAmritaData.needsReconnect || myAmritaRefreshing) return;
+    if (autoRefreshKeyRef.current === myAmritaToken) return;
+    autoRefreshKeyRef.current = myAmritaToken;
+    const last = myAmritaData.lastSuccessfulRefresh ? Date.parse(myAmritaData.lastSuccessfulRefresh) : 0;
+    if (!last || Date.now() - last > 10 * 60 * 1000) refreshMyAmrita(myAmritaData.selectedTermId || undefined);
+  }, [activeProvider, myAmritaData, myAmritaToken, myAmritaRefreshing, refreshMyAmrita]);
 
   // Returns true when the profile was fetched and validated successfully.
   const loadProfile = useCallback(async (): Promise<boolean> => {
@@ -284,6 +482,11 @@ export default function App() {
         setGpaSummary(null);
         setRestoring(false);
         setError('Unable to load profile. Please sign in again.');
+        const fallback: ProviderId | null = myAmritaDataRef.current ? 'myamrita' : null;
+        if (activeProviderRef.current === 'aums') {
+          setActiveProvider(fallback);
+          saveActiveProvider(fallback);
+        }
       }
     };
 
@@ -318,6 +521,7 @@ export default function App() {
 
   // Global Ctrl/Cmd+K opens Spotlight search.
   useEffect(() => {
+    if (!sessionId) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -326,9 +530,10 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [sessionId]);
 
-  if (restoring || loading) {
+  const showMyAmritaSplash = activeProvider === 'myamrita' && myAmritaRestoring && !!myAmritaToken && !myAmritaData;
+  if (showMyAmritaSplash || (activeProvider === 'aums' && restoring)) {
     return (
       <MotionConfig reducedMotion="user">
         <div className="flex min-h-screen items-center justify-center bg-aurora">
@@ -337,7 +542,7 @@ export default function App() {
               A
             </div>
             <p className="text-sm font-medium text-ink-soft">
-              {restoring ? 'Restoring your session…' : 'Connecting to AUMS…'}
+              {showMyAmritaSplash ? 'Restoring your MyAmrita connection…' : 'Restoring your session…'}
             </p>
           </div>
         </div>
@@ -345,16 +550,86 @@ export default function App() {
     );
   }
 
-  if (!sessionId) {
+  const providerLogin = (
+    <ProviderLogin
+      key={activeProvider ?? 'chooser'}
+      initialProvider={activeProvider}
+      onAumsLogin={handleLogin}
+      aumsError={error || restoreError || null}
+      aumsDisabled={loading}
+      aumsConnected={!!sessionId}
+      onResumeAums={() => {
+        if (sessionId) {
+          setActiveProvider('aums');
+          saveActiveProvider('aums');
+          setActive('dashboard');
+        }
+      }}
+      myAmritaConnected={!!myAmritaData}
+      onResumeMyAmrita={() => {
+        if (myAmritaData) {
+          setActiveProvider('myamrita');
+          saveActiveProvider('myamrita');
+          setActive('dashboard');
+        }
+      }}
+      onMyAmritaComplete={handleMyAmritaConnected}
+      myAmritaRestoreError={myAmritaRestoreError}
+      onRetryMyAmritaRestore={async () => {
+        const restored = await restoreMyAmrita();
+        if (restored) {
+          setActiveProvider('myamrita');
+          saveActiveProvider('myamrita');
+          setActive('dashboard');
+        }
+      }}
+      retryingMyAmrita={myAmritaRestoring}
+    />
+  );
+
+  if (activeProvider === 'myamrita' && myAmritaData) {
+    const myAmritaActive: NavKey = active === 'settings' ? 'settings' : 'dashboard';
     return (
       <MotionConfig reducedMotion="user">
-        <Login
-          onLogin={handleLogin}
-          error={error || restoreError || null}
-          disabled={loading}
-        />
+        <ToastProvider>
+          <AppShell
+            active={myAmritaActive}
+            title=""
+            profile={{ name: myAmritaData.profile?.name, rollNumber: myAmritaData.profile?.rollNumber }}
+            onNavigate={handleNavigate}
+            onLogout={handleMyAmritaDisconnect}
+            features={['dashboard', 'settings']}
+          >
+            <Suspense fallback={<PageFallback />}>
+              {myAmritaActive === 'settings' ? (
+                <LazyMyAmritaSettingsPage
+                  data={myAmritaData}
+                  busy={myAmritaRefreshing}
+                  hasAumsSession={!!sessionId}
+                  onRefresh={() => refreshMyAmrita(myAmritaData.selectedTermId || undefined)}
+                  onDisconnect={handleMyAmritaDisconnect}
+                  onSwitchToAums={handleSwitchToAums}
+                  onReconnectComplete={handleMyAmritaConnected}
+                />
+              ) : (
+                <LazyMyAmritaDashboardPage
+                  data={myAmritaData}
+                  busy={myAmritaRefreshing}
+                  error={myAmritaError}
+                  onRefresh={(term) => refreshMyAmrita(term)}
+                  onSelectTerm={(term) => refreshMyAmrita(term)}
+                  onReconnectComplete={handleMyAmritaConnected}
+                />
+              )}
+            </Suspense>
+          </AppShell>
+        </ToastProvider>
       </MotionConfig>
     );
+  }
+
+  if (activeProvider !== 'aums' || !sessionId) {
+    return <MotionConfig reducedMotion="user">{providerLogin}</MotionConfig>;
   }
 
   return (
@@ -366,10 +641,10 @@ export default function App() {
         profile={profile ?? undefined}
         onNavigate={handleNavigate}
         onLogout={handleLogout}
-        onSearchOpen={() => setSearchOpen(true)}
+        onSearchOpen={sessionId ? () => setSearchOpen(true) : undefined}
       >
         <Suspense fallback={<PageFallback />}>
-        {active === 'dashboard' && (
+        {active === 'dashboard' && sessionId && (
           <LazyDashboardPage
             sessionId={sessionId}
             profile={profile}
@@ -379,14 +654,8 @@ export default function App() {
             onNavigate={setActive}
           />
         )}
-        {active === 'attendance' && (
-          <LazyAttendancePage
-            sessionId={sessionId}
-            onOpenSubject={(s, sem) => handleOpenSubject(s, sem)}
-            preferredSemester={currentSemester ?? undefined}
-          />
-        )}
-        {active === 'gpa' && (
+        {active === 'attendance' && <LazyAttendancePage sessionId={sessionId} onOpenSubject={handleOpenSubject} preferredSemester={currentSemester ?? undefined} />}
+        {active === 'gpa' && sessionId && (
           <LazyGpaPage
             sessionId={sessionId}
             onSessionExpired={handleSessionExpired}
@@ -394,19 +663,28 @@ export default function App() {
           />
         )}
         {active === 'calendar' && <LazyCalendarPage sessionId={sessionId} preferredSemester={currentSemester ?? undefined} />}
-        {active === 'marks' && (
+        {active === 'marks' && sessionId && (
           <LazyMarksPage
             sessionId={sessionId}
             onSessionExpired={handleSessionExpired}
             preferredSemester={currentSemester ?? undefined}
           />
         )}
-        {active === 'settings' && <LazySettingsPage onLogout={handleLogout} profile={profile} />}
+        {active === 'settings' && <div className="space-y-6">
+          <ProviderSwitcherCard
+            active="aums"
+            aumsConnected={!!sessionId}
+            myAmritaStatus={myAmritaData ? (myAmritaData.needsReconnect ? 'reconnect' : 'connected') : 'disconnected'}
+            onSwitchToAums={() => {}}
+            onSwitchToMyAmrita={handleSwitchToMyAmrita}
+          />
+          <LazySettingsPage onLogout={handleLogout} aumsConnected={!!sessionId} profile={sessionId ? profile : null} />
+        </div>}
         </Suspense>
       </AppShell>
 
       <AnimatePresence>
-        {openSubject && (
+        {openSubject && sessionId && (
           <CourseDetailsModal
             sessionId={sessionId}
             semesterId={openSubject.semesterId}
@@ -417,14 +695,14 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <SpotlightSearch
+      {sessionId && <SpotlightSearch
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         sessionId={sessionId}
         profile={profile}
         gpaSummary={gpaSummary}
         onNavigate={setActive}
-      />
+      />}
     </ToastProvider>
     </MotionConfig>
   );

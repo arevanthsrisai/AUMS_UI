@@ -13,6 +13,34 @@ A modern, production-ready React + TypeScript application that fetches and displ
 - **Spotlight Search** — ⌘K fuzzy search across subjects, GPA, calendar, settings
 - **Settings** — Theme toggle (light/dark/system), profile management
 
+## MyAmrita
+
+Choose **MyAmrita** on the sign-in screen and select **Continue with MyAmrita**.
+AUMS UI opens MyAmrita’s official sign-in page in a new tab. Click **Sign In**
+there and complete Microsoft sign-in, Microsoft Authenticator approval and any
+university prompts directly in that tab. Password, keyboard input and MFA never
+pass through AUMS UI, and no screen sharing or screenshot streaming is used.
+
+After you reach the MyAmrita Student Portal, connect it to AUMS UI with the
+one-click **Connect to AUMS** bookmark: drag the button from the connection
+page to your bookmarks bar once (or copy the bookmark), then click that bookmark
+while you are on the Student Portal page. The bookmark sends the portal session
+directly to the AUMS backend, which verifies it against your reports, stores it
+encrypted with AES-256-GCM and opens the dashboard automatically. Subsequent
+visits restore the encrypted session automatically without another login or MFA
+prompt while it remains valid. Turning off **Keep me signed in on this device**
+keeps the application token in session storage only and expires the server copy
+sooner.
+
+If the university session expires, previously synced reports remain visible as
+last-known-good data with a reconnection state. **Refresh** reuses the saved
+session without repeating MFA, and **Disconnect MyAmrita** removes the encrypted
+server state and browser token. Legacy offline attendance import remains
+available in the codebase for older snapshots. The server uses headless
+Chromium (Chrome, Edge, or Playwright Chromium) only to verify and fetch
+Student Portal reports; Microsoft sign-in and MFA never use the server browser
+and no display is required.
+
 ## Architecture
 
 ```
@@ -121,6 +149,11 @@ npm run dev
 | `AUMS_USERNAME` | frontend/.env | — | Test credentials for `test_client.js` |
 | `AUMS_PASSWORD` | frontend/.env | — | Test credentials for `test_client.js` |
 | `VITE_API_BASE` | frontend/.env | auto | Override API base URL (dev: `http://localhost:3001`, prod: `/api`) |
+| `MYAMRITA_SESSION_KEY` | backend/.env | generated key file | Strong random secret for encrypting stored MyAmrita sessions (use a persistent secret in production) |
+| `MYAMRITA_SESSION_DIR` | backend/.env | `backend/myamrita_sessions` | Persistent directory for encrypted MyAmrita session files (gitignored) |
+| `MYAMRITA_SESSION_TTL_DAYS` | backend/.env | `30` | Remembered session lifetime; session-only sign-ins expire after at most 24 hours |
+| `MYAMRITA_MAX_AUTH_ATTEMPTS` | backend/.env | `3` | Maximum concurrent MyAmrita sign-in attempts (1–10) |
+| `MYAMRITA_BROWSER_CHANNEL` | backend/.env | `msedge`, then `chrome`, then Playwright Chromium | Preferred Chromium browser channel on the server |
 
 **Note:** The frontend automatically detects environment:
 - `npm run dev` → `http://localhost:3001`
@@ -225,8 +258,31 @@ nginx, no second service.
 3. Render assigns `PORT` automatically; `backend/server.js` binds it
    (dual-stack, `0.0.0.0`/`::`) and serves everything on one public URL.
 
-No environment variables are required to boot — the HTTP path to AUMS needs no
-browser install (see `AUMS_BROWSER_FALLBACK` above).
+No environment variables are required to boot for the AUMS provider — the HTTP
+path to AUMS needs no browser install (see `AUMS_BROWSER_FALLBACK` above).
+
+### MyAmrita production configuration
+
+- **HTTPS:** Serve over HTTPS (TLS-terminating proxy is fine) to protect the
+  opaque application token and student academic data.
+- **Encrypted sessions:** Set a strong, stable `MYAMRITA_SESSION_KEY` and point
+  `MYAMRITA_SESSION_DIR` at persistent storage. Without a persistent key and
+  directory, saved connections cannot be restored after a restart or deploy.
+  Session files are encrypted with AES-256-GCM and written with owner-only
+  permissions; raw university cookies never reach the frontend.
+- **Browser availability:** A Chromium-based browser is needed only on the
+  backend to exchange the MyAmrita session and retrieve reports (Chrome, Edge,
+  or Playwright Chromium via `npx playwright install chromium` in `backend/`).
+  It runs headless; set `MYAMRITA_BROWSER_CHANNEL` to choose an installed
+  channel. Microsoft credential entry and MFA never use this browser.
+- **Resource limits:** Sign-in attempts are bounded by
+  `MYAMRITA_MAX_AUTH_ATTEMPTS` (default 3) and expire after 15 minutes. Starting
+  a sign-in uses no browser process; a browser context is created only after
+  Microsoft confirms authentication and is closed immediately afterwards.
+  Report contexts are recycled after 2 minutes idle; temporary files are
+  removed on failure or disconnect.
+- **Reverse proxy:** For the SSE sign-in status stream, disable response
+  buffering for `/api/` (`proxy_buffering off;`).
 
 ### Alternative: split static + API behind nginx
 
@@ -252,6 +308,7 @@ server {
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
+        proxy_buffering off;
     }
 }
 ```

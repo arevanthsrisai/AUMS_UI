@@ -130,6 +130,102 @@ describe('combined deployment (static frontend + /api on one origin)', () => {
     assert.strictEqual((await res.json()).code, 'SESSION_EXPIRED');
   });
 
+  test('MyAmrita auth endpoints validate identifiers without launching a browser', async () => {
+    const p = await serverReady;
+    for (const prefix of ['', '/api']) {
+      const events = await fetch(`http://127.0.0.1:${p}${prefix}/myamrita/auth-status/not-valid/events`);
+      assert.strictEqual(events.status, 404);
+      assert.match(events.headers.get('cache-control') || '', /no-store/);
+      assert.strictEqual((await events.json()).code, 'MYAMRITA_AUTH_NOT_FOUND');
+    }
+  });
+
+  test('MyAmrita session endpoints require an application token and send no-store', async () => {
+    const p = await serverReady;
+    for (const prefix of ['', '/api']) {
+      const session = await fetch(`http://127.0.0.1:${p}${prefix}/myamrita/session`);
+      assert.strictEqual(session.status, 404);
+      assert.match(session.headers.get('cache-control') || '', /no-store/);
+      assert.strictEqual((await session.json()).code, 'MYAMRITA_SESSION_NOT_FOUND');
+
+      const refresh = await fetch(`http://127.0.0.1:${p}${prefix}/myamrita/refresh`, { method: 'POST' });
+      assert.strictEqual(refresh.status, 404);
+      assert.strictEqual((await refresh.json()).code, 'MYAMRITA_SESSION_NOT_FOUND');
+
+      const unknownStatus = await fetch(`http://127.0.0.1:${p}${prefix}/myamrita/auth-status/not-valid`);
+      assert.strictEqual(unknownStatus.status, 404);
+      assert.strictEqual((await unknownStatus.json()).code, 'MYAMRITA_AUTH_NOT_FOUND');
+
+      const unknownEvents = await fetch(`http://127.0.0.1:${p}${prefix}/myamrita/auth-status/not-valid/events`);
+      assert.strictEqual(unknownEvents.status, 404);
+      assert.match(unknownEvents.headers.get('cache-control') || '', /no-store/);
+      assert.strictEqual((await unknownEvents.json()).code, 'MYAMRITA_AUTH_NOT_FOUND');
+
+      const unknownCancel = await fetch(`http://127.0.0.1:${p}${prefix}/myamrita/auth/not-valid/cancel`, { method: 'POST' });
+      assert.strictEqual(unknownCancel.status, 200);
+      assert.match(unknownCancel.headers.get('cache-control') || '', /no-store/);
+
+      const disconnect = await fetch(`http://127.0.0.1:${p}${prefix}/myamrita/disconnect`, { method: 'POST' });
+      assert.strictEqual(disconnect.status, 200);
+      assert.match(disconnect.headers.get('cache-control') || '', /no-store/);
+    }
+  });
+
+  test('MyAmrita connection lifecycle works without external sign-in or a browser', async () => {
+    const p = await serverReady;
+    const start = await fetch(`http://127.0.0.1:${p}/api/myamrita/connect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ remember: false }),
+    });
+    assert.strictEqual(start.status, 200);
+    assert.match(start.headers.get('cache-control') || '', /no-store/);
+    const auth = await start.json();
+    assert.strictEqual(auth.success, true);
+    assert.match(auth.authId, /^[a-f0-9]{32}$/);
+    assert.strictEqual(auth.phase, 'waiting-browser');
+    assert.match(auth.portalUrl, /^https:\/\/students\.amrita\.edu\//);
+
+    const status = await fetch(`http://127.0.0.1:${p}/api/myamrita/auth-status/${auth.authId}`);
+    assert.strictEqual(status.status, 200);
+    assert.strictEqual((await status.json()).phase, 'waiting-browser');
+
+    const cancel = await fetch(`http://127.0.0.1:${p}/api/myamrita/auth/${auth.authId}/cancel`, { method: 'POST' });
+    assert.strictEqual(cancel.status, 200);
+    const after = await (await fetch(`http://127.0.0.1:${p}/api/myamrita/auth-status/${auth.authId}`)).json();
+    assert.strictEqual(after.phase, 'cancelled');
+    assert.strictEqual(after.code, 'MYAMRITA_AUTH_CANCELLED');
+  });
+
+  test('MyAmrita session import validates pairing and never echoes the posted cookie', async () => {
+    const p = await serverReady;
+    const cookie = 'PHPSESSID=supersecretcookievalue123456';
+    for (const prefix of ['', '/api']) {
+      const jsonRes = await fetch(`http://127.0.0.1:${p}${prefix}/myamrita/session/import`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pairingId: 'not-valid', cookie }),
+      });
+      assert.strictEqual(jsonRes.status, 404);
+      assert.match(jsonRes.headers.get('cache-control') || '', /no-store/);
+      const jsonBody = await jsonRes.json();
+      assert.strictEqual(jsonBody.code, 'MYAMRITA_AUTH_NOT_FOUND');
+      assert.strictEqual(JSON.stringify(jsonBody).includes('supersecretcookievalue'), false);
+
+      const formRes = await fetch(`http://127.0.0.1:${p}${prefix}/myamrita/session/import`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'text/html' },
+        body: new URLSearchParams({ pairingId: 'not-valid', cookie }),
+      });
+      assert.strictEqual(formRes.status, 404);
+      assert.match(formRes.headers.get('content-type') || '', /text\/html/);
+      assert.match(formRes.headers.get('cache-control') || '', /no-store/);
+      const html = await formRes.text();
+      assert.match(html, /Connection not completed/);
+      assert.strictEqual(html.includes('supersecretcookievalue'), false);
+    }
+  });
+
   test('GET /api/unknown -> JSON 404, not the SPA shell', async () => {
     const p = await serverReady;
     const res = await fetch(`http://127.0.0.1:${p}/api/does-not-exist`);

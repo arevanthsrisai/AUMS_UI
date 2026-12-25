@@ -1,0 +1,8 @@
+node_modules/
+dist/
+build/
+*.log
+.env
+.env.local
+backend/myamrita_sessions/
+frontend/dist/

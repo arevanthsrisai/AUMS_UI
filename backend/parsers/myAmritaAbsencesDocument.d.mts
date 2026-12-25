@@ -1,0 +1,1 @@
+export function readAbsences(term: string, visibleOnly?: boolean, doc?: Document): { success: true; selectedTermId: string; absences: { courseId: string; dates: { date: string; period: string }[] }[] } | null;

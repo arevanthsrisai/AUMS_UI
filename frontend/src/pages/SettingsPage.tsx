@@ -6,13 +6,15 @@ import { useTheme, type ThemeMode } from '../hooks/useTheme';
 import { useCurrentSemester } from '../hooks/useCurrentSemester';
 import { decodeRollNumber } from '../lib/rollNumber';
 import { loadAttendanceTarget, saveAttendanceTarget } from '../lib/storage';
+import type { StudentProfile } from '../App';
 
 interface SettingsPageProps {
   onLogout: () => void;
-  profile?: { name?: string; rollNumber?: string; registrationNumber?: string; programme?: string; branch?: string; semester?: string; batch?: string; section?: string; campus?: string; email?: string; phone?: string; mentor?: string; photo?: string } | null;
+  aumsConnected: boolean;
+  profile?: StudentProfile | null;
 }
 
-export function SettingsPage({ onLogout, profile }: SettingsPageProps) {
+export function SettingsPage({ onLogout, aumsConnected, profile }: SettingsPageProps) {
   const { mode, setTheme } = useTheme();
   const { semester: currentSemester, isManual: semesterIsManual, setSemester: setCurrentSemester, resetSemester: resetCurrentSemester } = useCurrentSemester(profile?.batch);
   const rollInfo = decodeRollNumber(profile?.rollNumber);
@@ -55,8 +57,9 @@ export function SettingsPage({ onLogout, profile }: SettingsPageProps) {
         </div>
       </Card>
 
+      {aumsConnected && <>
       <Card>
-        <h3 className="mb-4 font-display text-lg font-bold text-ink">Semester</h3>
+        <h3 className="mb-4 font-display text-lg font-bold text-ink">AUMS semester</h3>
         <p className="text-sm text-ink-faint">
           {semesterIsManual
             ? 'Manual semester set. Auto mode computes it from your joining year.'
@@ -81,7 +84,7 @@ export function SettingsPage({ onLogout, profile }: SettingsPageProps) {
       </Card>
 
       <Card>
-        <h3 className="mb-1 font-display text-lg font-bold text-ink">Attendance target</h3>
+        <h3 className="mb-1 font-display text-lg font-bold text-ink">AUMS attendance target</h3>
         <p className="text-sm text-ink-faint">
           Your goal percentage. Risk levels and “can bunk / must attend” math across the app use this.
         </p>
@@ -104,8 +107,9 @@ export function SettingsPage({ onLogout, profile }: SettingsPageProps) {
         </div>
       </Card>
 
-      <Card>
-        <h3 className="mb-4 font-display text-lg font-bold text-ink">Account</h3>
+      {profile && <Card>
+        <h3 className="mb-4 font-display text-lg font-bold text-ink">AUMS profile</h3>
+        <h4 className="mb-2 text-sm font-semibold text-ink">Personal and academic information</h4>
         <div className="grid gap-2 text-sm sm:grid-cols-2">
             <p className="text-ink-soft"><span className="font-semibold text-ink">Name:</span> {profile?.name || 'N/A'}</p>
             <p className="text-ink-soft"><span className="font-semibold text-ink">Roll No:</span> {profile?.rollNumber || 'N/A'}</p>
@@ -116,13 +120,17 @@ export function SettingsPage({ onLogout, profile }: SettingsPageProps) {
             <p className="text-ink-soft"><span className="font-semibold text-ink">Batch:</span> {rollInfo?.batch || profile?.batch || 'N/A'}</p>
             <p className="text-ink-soft"><span className="font-semibold text-ink">Section:</span> {rollInfo?.section || profile?.section || 'N/A'}</p>
             <p className="text-ink-soft"><span className="font-semibold text-ink">Campus:</span> {rollInfo?.campus || profile?.campus || 'N/A'}</p>
-            <p className="text-ink-soft"><span className="font-semibold text-ink">Email:</span> {profile?.email || 'N/A'}</p>
-            <p className="text-ink-soft"><span className="font-semibold text-ink">Phone:</span> {profile?.phone || 'N/A'}</p>
             <p className="text-ink-soft"><span className="font-semibold text-ink">Mentor / Advisor:</span> {profile?.mentor || 'N/A'}</p>
-          </div>
-        <div className="mt-5 border-t border-border pt-5">
-          <Button variant="danger" onClick={onLogout}><LogOut className="h-4 w-4" /> Logout</Button>
         </div>
+        {(profile.email || profile.phone) && <div className="mt-4 border-t border-border pt-4 text-sm text-ink-soft">
+          <h4 className="mb-2 font-semibold text-ink">Contact information</h4>
+          {profile.email && <p>Email: {profile.email}</p>}
+          {profile.phone && <p>Phone: {profile.phone}</p>}
+        </div>}
+      </Card>}
+      </>}
+      <Card>
+        <Button variant="danger" onClick={onLogout}><LogOut className="h-4 w-4" /> Logout</Button>
       </Card>
     </div>
   );

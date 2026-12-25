@@ -1,0 +1,96 @@
+[33mcommit d18726bfccd22c4e341a8d3acc92130c0f171b1c[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mfeature/myamrita-connector[m[33m, [m[1;31morigin/feature/myamrita-connector[m[33m)[m
+Author: Revanth Sri Sai <drasponline11@gmail.com>
+Date:   Thu Dec 24 02:49:49 2026 +0530
+
+    Replace MyAmrita credential login with browser session pairing
+    
+    Sign-in now happens on the official MyAmrita/Microsoft page in the student's own browser, with a bookmarklet securely transferring the resulting session so passwords and MFA never pass through AUMS UI. The connected experience now includes a unified dashboard, reconnect flow, saved-session restore, and clean disconnection.
+    
+    🤖 Generated with Codebuff
+    Co-Authored-By: Codebuff <noreply@codebuff.com>
+
+[33mcommit 68ed47c3448140caa439f5bef929ff575f1bd631[m
+Author: A Revanth Sri Sai <drasponline11@gmail.com>
+Date:   Wed Dec 23 20:11:47 2026 +0530
+
+    Add Playwright-based MyAmrita authentication and report retrieval
+    
+    - Temporary Playwright browser for MyAmrita Microsoft sign-in + MFA
+    - Playwright storageState() session persistence after Chromium terminates
+    - AES-256-GCM encrypted server-side session storage (24h TTL)
+    - Backend routes: /myamrita/connect, /auth-status, /complete, /disconnect,
+      /attendance, /profile, /absences
+    - Server-side parsers for attendance, profile, and absences
+    - Frontend MyAmritaConnection component with progress states:
+      connecting, signing-in, waiting-mfa, mfa-number, success, connected
+    - Refresh and disconnect actions; clipboard/bookmarklet fallbacks preserved
+    
+    No credentials, MFA codes, or raw session tokens are logged or stored.
+    Verified: Playwright storageState restore returns 200 for attendance,
+    profile, and absences after Chromium termination.
+
+[33mcommit 88425a07cda1a3a16ca4f3e8acaa4f10b557bcfc[m
+Author: A Revanth Sri Sai <drasponline11@gmail.com>
+Date:   Wed Dec 23 18:58:17 2026 +0530
+
+    Sync academic profiles and recorded absences with tab-local restore
+
+[33mcommit 7c39b2c00d9479694dc9761851a8ba4d4175bdab[m
+Author: A Revanth Sri Sai <drasponline11@gmail.com>
+Date:   Wed Dec 23 18:45:49 2026 +0530
+
+    Add consented bookmarklet attendance sync beta
+
+[33mcommit cf3949f893934807394221096d9ec0f7f1736144[m
+Author: A Revanth Sri Sai <drasponline11@gmail.com>
+Date:   Wed Dec 23 18:29:39 2026 +0530
+
+    Add optional offline MyAmrita attendance paste
+
+[33mcommit fa4845e9f9fe6f7a55f04380359521bfbee2a9d9[m
+Author: A Revanth Sri Sai <drasponline11@gmail.com>
+Date:   Wed Dec 23 17:47:41 2026 +0530
+
+    Replace MyAmrita connector with local attendance report import
+
+[33mcommit ca194b037532950fad1ddff87a3da7c6b49b9ff2[m
+Author: A Revanth Sri Sai <drasponline11@gmail.com>
+Date:   Wed Dec 23 17:36:34 2026 +0530
+
+    Improve mobile layouts and add private attendance snapshots
+
+[33mcommit 9a08bc3b4b0cd5a30ab65cddbe35b14730d267bb[m
+Author: A Revanth Sri Sai <drasponline11@gmail.com>
+Date:   Wed Dec 23 13:56:56 2026 +0530
+
+    Show MyAmrita absences in the attendance calendar
+
+[33mcommit 61d10d228f4469ff261327151c312ed0f401b759[m
+Author: A Revanth Sri Sai <drasponline11@gmail.com>
+Date:   Wed Dec 23 13:41:58 2026 +0530
+
+    Add browser-connected MyAmrita student dashboard
+
+[33mcommit 8bce9ab6c700cdd039420f8b44c7d950153e49ed[m[33m ([m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m
+Author: Revanth Sri Sai <drasponline11@gmail.com>
+Date:   Fri Oct 16 16:25:38 2026 +0530
+
+    Axios Beta
+
+[33mcommit d82766d7c9cd450137531b636dc7a377987b7c2e[m
+Author: Revanth Sri Sai <drasponline11@gmail.com>
+Date:   Wed Oct 14 19:49:38 2026 +0530
+
+    Missing index uploaded
+
+[33mcommit cccd0840227f0b638663b6157dfa9897059da4d3[m
+Author: Revanth Sri Sai <drasponline11@gmail.com>
+Date:   Sat Oct 10 03:40:53 2026 +0530
+
+    MAJOR UPDATE -Playwright speed up, UI update with attendance calculation
+
+[33mcommit 0f2d43a04a20d747615301f2b64c2137c29b1d07[m
+Author: Revanth Sri Sai <drasponline11@gmail.com>
+Date:   Sat Aug 8 01:13:19 2026 +0530
+
+    Hosting Ready

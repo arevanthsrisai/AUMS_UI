@@ -7,6 +7,18 @@ import { login, httpLoginOnly } from './browser/login.js';
 import { getAttendanceSemestersHttp, getAttendanceReportHttp, getCourseAttendanceHttp, getGpaHttp, getMarksHttp, getProfileHttp } from './services/aumsHttp.js';
 import { cacheService, cacheKeys, PROFILE_TTL_MS } from './services/cacheService.js';
 import { withTiming } from './services/timing.js';
+import {
+  startMyAmritaAuth,
+  importMyAmritaSession,
+  getMyAmritaAuthStatus,
+  cancelMyAmritaAuth,
+  openMyAmritaAuthStatusStream,
+  getMyAmritaSession,
+  refreshMyAmritaSession,
+  disconnectMyAmritaSession,
+  shutdownMyAmrita,
+  isMyAmritaError,
+} from './services/myAmritaAuth.js';
 // Playwright-backed modules load lazily — see browser/runtime.js. The default
 // HTTP path never imports `playwright` and never launches Chromium.
 import { loadBrowserRuntime } from './browser/runtime.js';
@@ -642,6 +654,146 @@ api.get('/marks', async (req, res) => {
   }
 });
 
+// --- MyAmrita connection ---------------------------------------------------
+// Application-specific opaque token only; the university browser session stays
+// encrypted on the server and is never exposed to frontend JavaScript.
+const MYAMRITA_TOKEN_HEADER = 'x-myamrita-session-id';
+
+function myAmritaToken(req) {
+  const value = req.headers[MYAMRITA_TOKEN_HEADER];
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function sendMyAmritaError(res, error, fallback) {
+  if (isMyAmritaError(error)) {
+    return res.status(error.status || 502).json({ success: false, code: error.code, error: error.message });
+  }
+  console.error('[MYAMRITA] request failed:', error?.code || error?.name || 'error');
+  return res.status(500).json({ success: false, code: 'INTERNAL_ERROR', error: fallback || 'MyAmrita request failed.' });
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function myAmritaImportPage(ok, title, message) {
+  const safeTitle = escapeHtml(title);
+  const safeMessage = escapeHtml(message);
+  const action = ok
+    ? '<button type="button" onclick="window.close()" style="background:#2563eb;color:#fff;border:0;border-radius:10px;padding:12px 20px;font-size:15px;font-weight:600;cursor:pointer">Close this tab</button>'
+    : '';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeTitle}</title></head><body style="font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px"><main style="width:100%;max-width:420px;background:#1e293b;border:1px solid #334155;border-radius:16px;padding:28px;text-align:center"><h1 style="font-size:20px;margin:0 0 12px">${safeTitle}</h1><p style="color:#cbd5e1;line-height:1.5;margin:0 0 20px">${safeMessage}</p>${action}</main></body></html>`;
+}
+
+// POST /myamrita/connect — start a connection attempt for official browser sign-in.
+api.post('/myamrita/connect', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const { remember } = req.body || {};
+    const auth = await startMyAmritaAuth({ remember: remember !== false });
+    res.json({ success: true, ...auth });
+  } catch (error) {
+    sendMyAmritaError(res, error, 'Could not start MyAmrita sign-in.');
+  }
+});
+
+// POST /myamrita/session/import — the Connect to AUMS bookmarklet on the
+// Student Portal posts the portal cookie here (form submission or JSON).
+api.post('/myamrita/session/import', express.urlencoded({ extended: false, limit: '16kb' }), async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const contentType = String(req.headers['content-type'] || '').toLowerCase();
+  const wantsHtml = contentType.includes('application/x-www-form-urlencoded') && String(req.headers.accept || '').includes('text/html');
+  const pairingId = req.body && typeof req.body.pairingId === 'string' ? req.body.pairingId.trim() : '';
+  const cookieHeader = req.body && typeof req.body.cookie === 'string' ? req.body.cookie : '';
+  try {
+    await importMyAmritaSession(pairingId, { cookieHeader });
+    if (wantsHtml) {
+      return res.status(200).type('html').send(myAmritaImportPage(
+        true,
+        'MyAmrita connected',
+        'Your Student Portal session is connected. You can close this tab and return to AUMS UI.',
+      ));
+    }
+    return res.json({ success: true });
+  } catch (error) {
+    if (wantsHtml) {
+      const status = isMyAmritaError(error) ? (error.status || 400) : 500;
+      const message = isMyAmritaError(error)
+        ? error.message
+        : 'Could not connect MyAmrita. Return to the Student Portal and click the bookmark again.';
+      return res.status(status).type('html').send(myAmritaImportPage(false, 'Connection not completed', message));
+    }
+    sendMyAmritaError(res, error, 'Could not connect MyAmrita.');
+  }
+});
+
+// GET /myamrita/auth-status/:authId — read the current sign-in state.
+api.get('/myamrita/auth-status/:authId', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const status = getMyAmritaAuthStatus(req.params.authId);
+  if (!status) {
+    return res.status(404).json({ success: false, code: 'MYAMRITA_AUTH_NOT_FOUND', error: 'Sign-in session not found or expired.' });
+  }
+  res.json({ success: true, ...status });
+});
+
+// GET /myamrita/auth-status/:authId/events — event-driven sign-in status.
+api.get('/myamrita/auth-status/:authId/events', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!openMyAmritaAuthStatusStream(req.params.authId, res)) {
+    res.status(404).json({ success: false, code: 'MYAMRITA_AUTH_NOT_FOUND', error: 'Sign-in session not found or expired.' });
+  }
+});
+
+// POST /myamrita/auth/:authId/cancel — cancel the sign-in attempt.
+api.post('/myamrita/auth/:authId/cancel', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  cancelMyAmritaAuth(req.params.authId);
+  res.json({ success: true });
+});
+
+// GET /myamrita/session — restore a saved connection and its cached reports.
+api.get('/myamrita/session', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const token = myAmritaToken(req);
+  if (!token) {
+    return res.status(404).json({ success: false, code: 'MYAMRITA_SESSION_NOT_FOUND', error: 'No MyAmrita connection found.' });
+  }
+  try {
+    const payload = await getMyAmritaSession(token);
+    if (!payload) {
+      return res.status(404).json({ success: false, code: 'MYAMRITA_SESSION_NOT_FOUND', error: 'Your MyAmrita connection expired. Please reconnect.' });
+    }
+    res.json(payload);
+  } catch (error) {
+    sendMyAmritaError(res, error, 'Could not restore the MyAmrita connection.');
+  }
+});
+
+// POST /myamrita/refresh — reuse the saved session to refresh reports.
+api.post('/myamrita/refresh', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const token = myAmritaToken(req);
+  if (!token) {
+    return res.status(404).json({ success: false, code: 'MYAMRITA_SESSION_NOT_FOUND', error: 'No MyAmrita connection found.' });
+  }
+  try {
+    const term = req.body && typeof req.body.term === 'string' ? req.body.term : undefined;
+    const payload = await refreshMyAmritaSession(token, { term });
+    res.json(payload);
+  } catch (error) {
+    sendMyAmritaError(res, error, 'Could not refresh MyAmrita reports.');
+  }
+});
+
+// POST /myamrita/disconnect — remove the saved connection and encrypted state.
+api.post('/myamrita/disconnect', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const token = myAmritaToken(req);
+  if (token) await disconnectMyAmritaSession(token).catch(() => {});
+  res.json({ success: true });
+});
+
 // Graceful shutdown for SIGINT (Ctrl+C) and SIGTERM (Render/PaaS stop signal):
 // close sessions, flush caches, then close the HTTP server so in-flight
 // requests finish within the platform's grace period.
@@ -652,6 +804,7 @@ async function shutdown(signal) {
   }
   sessions.clear();
   cacheService.clearAll();
+  await shutdownMyAmrita().catch(() => {});
   server.close(() => process.exit(0));
   // Don't hang forever if a socket refuses to drain.
   setTimeout(() => process.exit(0), 8000).unref();
